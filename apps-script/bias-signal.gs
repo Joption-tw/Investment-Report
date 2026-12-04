@@ -52,6 +52,7 @@ function biasOut_(obj) {
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.page === 'flatten') return trFlattenPage_(e);   // 網頁一鍵平倉確認頁（只認擁有者）
+  if (e && e.parameter && e.parameter.page === 'params') return pmPage_();   // 參數管理確認頁（param-manager.gs，只認擁有者）
   return biasOut_({ ok: true });
 }
 
@@ -61,6 +62,8 @@ function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return biasOut_({ ok: false, error: '格式錯誤' }); }
   const props = PropertiesService.getScriptProperties();
+  const board = boardRoute_(body, props);      // 兩人看板（board.gs）：用看板通行碼的請求在這裡處理完
+  if (board) return board;
   const key = props.getProperty('BIAS_KEY');
   if (!key || !body.key) return biasOut_({ ok: false, error: '密碼錯誤' });
   if (body.key !== key) {
@@ -165,8 +168,8 @@ const TR_FILL_TEXT = ['A:D', 'H:H', 'N:N'];
 const TR_TIME = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}$/;
 const TR_SESS = /^\d{8}_(日盤|夜盤)$/;
 
-function trSheet_(name, head, textCols) {
-  const ss = SpreadsheetApp.openById(BIAS_SHEET_ID);
+function trSheet_(name, head, textCols, ssid) {
+  const ss = SpreadsheetApp.openById(ssid || BIAS_SHEET_ID);
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name, ss.getNumSheets());
   // 每次都確認：時間、電腦、盤別、模式（成交頁加代碼、序號）是文字（不然試算表會把時間自動變成日期），第一列是標題
@@ -180,8 +183,8 @@ function trSheet_(name, head, textCols) {
 }
 
 // 整頁讀出來、去掉這台的舊列、加上這台最新的、整頁寫回（其他台的不動）
-function trReplace_(tab, head, pc, mine) {
-  const sh = trSheet_(tab, head);
+function trReplace_(tab, head, pc, mine, ssid) {
+  const sh = trSheet_(tab, head, null, ssid);
   const W = head.length, last = sh.getLastRow();
   const keep = last > 1 ? sh.getRange(2, 1, last - 1, W).getValues().filter(r => r[0] !== '' && String(r[1]) !== pc) : [];
   const all = keep.concat(mine);
@@ -189,11 +192,23 @@ function trReplace_(tab, head, pc, mine) {
   sh.getRange(2, 1, all.length, W).setValues(all);
 }
 
+function trText_(v, n) {
+  const s = String(v === null || v === undefined ? '' : v).slice(0, n);
+  return /^[=+]/.test(s) ? ' ' + s : s;          // 上報的文字不能被試算表當成公式
+}
+
 function traderReport_(body, props) {
-  const txt = (v, n) => String(v === null || v === undefined ? '' : v).slice(0, n);
-  const num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e9 ? v : '';
-  const pc = txt(body.pc, 40);
+  const pc = trText_(body.pc, 40);
   if (!pc || !TR_TIME.test(body.at || '') || !TR_SESS.test(body.sess || '')) return biasOut_({ ok: false, error: '格式錯誤' });
+  const added = trStore_(BIAS_SHEET_ID, body, pc, props, 'trTrimmed');
+  try { bdSaveParams_('owner', pc, body, props); } catch (err) {}     // 兩人看板的參數：失敗不影響成交上報
+  return biasOut_({ ok: true, added: added, tr: 1 });   // tr：下單機用來確認接收程式是新版（舊版會走多空紀錄那條、也回 ok）
+}
+
+// 把一次上報寫進指定的試算表（自己的 = 投資報表試算表；朋友的 = 兩人看板那個不公開的），回傳新增幾筆成交
+function trStore_(ssid, body, pc, props, trimKey) {
+  const txt = trText_;
+  const num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e9 ? v : '';
   const mode = m => m === '實單' || m === '模擬' ? m : '';
   const fills = (Array.isArray(body.fills) ? body.fills : []).slice(0, 500)
     .filter(f => f && TR_TIME.test(f.t) && TR_SESS.test(f.sess) && mode(f.mode) && (f.side === '買' || f.side === '賣')
@@ -210,27 +225,27 @@ function traderReport_(body, props) {
   try {
     let added = 0;
     if (fills.length) {
-      const sh = trSheet_(TR_FILL_TAB, TR_FILL_HEAD, TR_FILL_TEXT);
+      const sh = trSheet_(TR_FILL_TAB, TR_FILL_HEAD, TR_FILL_TEXT, ssid);
       const last = sh.getLastRow(), from = Math.max(2, last - 3000 + 1);
       const have = new Set(last >= from ? sh.getRange(from, 14, last - from + 1, 1).getDisplayValues().map(v => v[0]) : []);
       const add = fills.filter(f => !have.has(f[13]) && (have.add(f[13]), true)).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
       if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, TR_FILL_HEAD.length).setValues(add);
       added = add.length;
     }
-    trReplace_(TR_NOW_TAB, TR_SNAP_HEAD, pc, snap.length ? snap : [[body.at, pc, body.sess, '模擬', '（還沒有成交）', '', '', '', '', '', '', '', '']]);
-    if (perf.length) trReplace_(TR_PERF_TAB, TR_PERF_HEAD, pc, perf);
+    trReplace_(TR_NOW_TAB, TR_SNAP_HEAD, pc, snap.length ? snap : [[body.at, pc, body.sess, '模擬', '（還沒有成交）', '', '', '', '', '', '', '', '']], ssid);
+    if (perf.length) trReplace_(TR_PERF_TAB, TR_PERF_HEAD, pc, perf, ssid);
     if (body.snap20 && snap.length) {
-      const sh = trSheet_(TR_SNAP_TAB, TR_SNAP_HEAD);
+      const sh = trSheet_(TR_SNAP_TAB, TR_SNAP_HEAD, null, ssid);
       sh.getRange(sh.getLastRow() + 1, 1, snap.length, TR_SNAP_HEAD.length).setValues(snap);
     }
     const today = Utilities.formatDate(new Date(), BIAS_TZ, 'yyyy-MM-dd');
-    if (props.getProperty('trTrimmed') !== today) {
-      biasTrim_(trSheet_(TR_FILL_TAB, TR_FILL_HEAD, TR_FILL_TEXT));
-      biasTrim_(trSheet_(TR_SNAP_TAB, TR_SNAP_HEAD));
-      biasTrim_(trSheet_(TR_CMD_TAB, TR_CMD_HEAD, ['A:H']));
-      props.setProperty('trTrimmed', today);
+    if (props.getProperty(trimKey) !== today) {
+      biasTrim_(trSheet_(TR_FILL_TAB, TR_FILL_HEAD, TR_FILL_TEXT, ssid));
+      biasTrim_(trSheet_(TR_SNAP_TAB, TR_SNAP_HEAD, null, ssid));
+      if (ssid === BIAS_SHEET_ID) biasTrim_(trSheet_(TR_CMD_TAB, TR_CMD_HEAD, ['A:H']));
+      props.setProperty(trimKey, today);
     }
-    return biasOut_({ ok: true, added, tr: 1 });   // tr：下單機用來確認接收程式是新版（舊版會走多空紀錄那條、也回 ok）
+    return added;
   } finally {
     lock.releaseLock();
   }

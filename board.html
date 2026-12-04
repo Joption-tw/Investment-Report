@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>多空下單機 兩人看板</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f5f9; color: #0f172a; font: 14px/1.45 "Microsoft JhengHei", system-ui, sans-serif; }
+  header { background: #0f172a; color: #fff; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  header b { color: #facc15; font-size: 16px; }
+  header .at { font-size: 12px; color: #cbd5e1; }
+  header .right { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 10px; }
+  button { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.on { background: #facc15; border-color: #facc15; color: #0f172a; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .bar .gap { width: 16px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; min-width: 0; margin-bottom: 10px; }
+  .card h2 { margin: 0 0 6px; font-size: 16px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .card h3 { margin: 12px 0 4px; font-size: 13px; color: #475569; }
+  .small { font-size: 12px; color: #64748b; }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+  .num { background: #f8fafc; border-radius: 8px; padding: 6px; text-align: center; }
+  .num span { display: block; font-size: 11px; color: #64748b; }
+  .num strong { font-size: 18px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: center; white-space: nowrap; }
+  th { background: #f8fafc; color: #475569; }
+  td.wrap { white-space: normal; text-align: left; min-width: 140px; }
+  .up { color: #dc2626; } .down { color: #059669; }
+  tr.live { background: #fef2f2; }
+  tr.diff td { background: #fef9c3; }
+  .login { max-width: 360px; margin: 48px auto; }
+  .login input { width: 100%; font: inherit; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin: 8px 0; }
+  .err { color: #dc2626; font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <b>多空下單機 兩人看板</b>
+  <span class="at" id="at"></span>
+  <span class="right" id="right"></span>
+</header>
+<main id="main"></main>
+<script>
+const BOARD_URL = 'https://script.google.com/macros/s/AKfycbxKA3t2Ck6ebF_e1uzT-vq16T1dL2dwBp9qrnTEDXveGkjCJ5xYDU6GROc9zgpkDh3nVg/exec';     // Apps Script「多空指標接收」公開部署（沒有通行碼什麼都讀不到）
+const REFRESH = 60000;
+const $ = id => document.getElementById(id);
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
+};
+let code = store.get('board-code', ''), tab = store.get('board-tab', 'perf'), mode = store.get('board-mode', '實單');
+let data = null, error = '', loading = false, timer = 0;
+
+// 畫面一律用 DOM 組，不把上報的文字當 HTML
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => {
+    if (v === null || v === undefined || v === false) return;
+    if (k.startsWith('on')) n[k] = v; else n.setAttribute(k, v);
+  });
+  kids.flat(Infinity).forEach(c => { if (c !== null && c !== undefined && c !== false) n.append(c.nodeType ? c : String(c)); });
+  return n;
+}
+const num = v => { const s = String(v === undefined ? '' : v).replace(/,/g, '').trim(); return s === '' || isNaN(+s) ? null : +s; };
+const money = v => v === null ? '--' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString();
+const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+const mtd = v => el('td', { class: tone(v) }, money(v));
+const sessName = s => { const m = String(s).match(/^\d{4}(\d\d)(\d\d)_(.+)$/); return m ? `${m[1]}/${m[2]} ${m[3]}` : s; };
+const sessKey = s => String(s).slice(0, 8) + (String(s).endsWith('夜盤') ? '2' : '1');
+const timeMs = t => { const m = String(t).match(/^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)/); return m ? Date.UTC(m[1], m[2] - 1, m[3], m[4] - 8, m[5], m[6]) : 0; };
+const ago = t => {
+  const ms = timeMs(t); if (!ms) return '';
+  const min = Math.floor((Date.now() - ms) / 60000);
+  return min < 1 ? '剛剛' : min < 60 ? `${min} 分鐘前` : min < 1440 ? `${Math.floor(min / 60)} 小時前` : `${Math.floor(min / 1440)} 天前`;
+};
+const table = (head, rows, empty) => rows.length
+  ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, head.map(h => el('th', null, h)))), el('tbody', null, rows)))
+  : el('div', { class: 'small' }, empty);
+const label = p => p.who === data.you ? '我' : data.you === 'owner' ? '朋友' : '對方';
+const ordered = () => [...data.people].sort((a, b) => (b.who === data.you) - (a.who === data.you));
+
+// 這個人的電腦：最近上報的排前面；模擬只看最近上報的那一台（兩台都跑模擬，加起來會重複）
+function pcsOf(p) {
+  const last = {};
+  p.now.forEach(r => { if (!last[r[1]] || r[0] > last[r[1]]) last[r[1]] = r[0]; });
+  return Object.keys(last).sort((a, b) => last[a] < last[b] ? 1 : -1).map(pc => ({ pc, at: last[pc] }));
+}
+function perfOf(p) {
+  const pcs = pcsOf(p), use = mode === '模擬' ? pcs.slice(0, 1).map(x => x.pc) : null;
+  const by = {};
+  p.perf.filter(r => r[3] === mode && (!use || use.includes(r[1]))).forEach(r => {
+    const a = by[r[2]] || (by[r[2]] = { sess: r[2], trades: 0, realized: 0, cost: 0, unreal: 0, net: 0 });
+    a.trades += num(r[4]) || 0; a.realized += num(r[5]) || 0; a.cost += num(r[6]) || 0; a.unreal += num(r[7]) || 0; a.net += num(r[8]) || 0;
+  });
+  return Object.values(by).sort((a, b) => sessKey(a.sess) < sessKey(b.sess) ? 1 : -1);
+}
+
+function personCard(p, body) {
+  const pcs = pcsOf(p);
+  return el('section', { class: 'card' },
+    el('h2', null, label(p), el('span', { class: 'small' }, pcs.length ? pcs.map(x => `${x.pc}（${ago(x.at)}上報）`).join('、') : '還沒有上報')),
+    body(p, pcs));
+}
+
+function perfBody(p) {
+  const rows = perfOf(p);
+  const newest = rows[0];
+  const day = r => new Date(Date.UTC(+r.sess.slice(0, 4), +r.sess.slice(4, 6) - 1, +r.sess.slice(6, 8))).getTime();
+  const week = rows.filter(r => Date.now() - day(r) < 7 * 864e5);
+  const sum = list => list.length ? list.reduce((s, r) => s + r.net, 0) : null;
+  const traded = rows.filter(r => r.trades > 0), wins = traded.filter(r => r.net > 0).length;
+  const box = (name, v) => el('div', { class: 'num' }, el('span', null, name), el('strong', { class: tone(v) }, money(v)));
+  return [
+    el('div', { class: 'nums' }, box(newest ? sessName(newest.sess) : '最近一盤', newest ? newest.net : null),
+      box('近 7 天', sum(week)), box(`近 ${rows.length} 盤`, sum(rows))),
+    el('div', { class: 'small' }, traded.length ? `有成交的 ${traded.length} 盤裡賺錢 ${wins} 盤（${Math.round(wins / traded.length * 100)}%）` : ''),
+    table(['盤別', '成交', '已實現', '手續費稅', '未實現', '淨合計'],
+      rows.map(r => el('tr', null, el('td', null, sessName(r.sess)), el('td', null, r.trades), mtd(r.realized),
+        el('td', null, Math.round(r.cost).toLocaleString()), mtd(r.unreal), mtd(r.net))),
+      `沒有${mode}的績效紀錄`),
+  ];
+}
+
+function holdBody(p, pcs) {
+  if (!pcs.length) return el('div', { class: 'small' }, '還沒有資料');
+  return pcs.map(({ pc, at }) => {
+    const rows = p.now.filter(r => r[1] === pc && r[3] === mode && r[4] !== '（還沒有成交）');
+    const sess = (p.now.find(r => r[1] === pc) || [])[2];
+    return [el('h3', null, `${pc}・${sessName(sess)}・${ago(at)}`),
+      table(['策略', '趟', '贏', '輸', '已實現', '未實現', '合計', '持倉'],
+        rows.map(r => el('tr', { class: r[4] === '合計' ? 'live' : null }, el('td', null, r[4]), el('td', null, r[5]), el('td', null, r[6]),
+          el('td', null, r[7]), mtd(num(r[9])), mtd(num(r[11])), mtd(num(r[12])), el('td', { class: 'wrap' }, r[10]))),
+        `這一盤沒有${mode}的成交或持倉`)];
+  });
+}
+
+function fillBody(p) {
+  const rows = p.fills.filter(r => r[3] === mode).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 150);
+  return table(['時間', '策略', '動作', '商品', '買賣', '口', '價格', '損益', '電腦'],
+    rows.map(r => el('tr', null, el('td', null, r[0].slice(5, 16)), el('td', null, r[4]), el('td', null, r[5]),
+      el('td', null, r[6] === '小台' ? r[6] : `${r[6]} ${r[7]}`), el('td', { class: r[8] === '買' ? 'up' : 'down' }, r[8]),
+      el('td', null, r[9]), el('td', null, r[10]), mtd(num(r[12])), el('td', null, r[1]))),
+    `沒有${mode}的成交（只保留 14 天）`);
+}
+
+// 參數：兩邊並排比較，不一樣的標黃色
+function paramView() {
+  const people = ordered();
+  const docs = people.map(p => {
+    const list = [...p.params].filter(x => x.doc).sort((a, b) => a.at < b.at ? 1 : -1);
+    return { p, list, one: list.find(x => x.pc === store.get('board-pc-' + p.who, '')) || list[0] };
+  });
+  const pickers = el('section', { class: 'card' }, docs.map(d => el('div', { class: 'bar' },
+    el('b', null, label(d.p) + '：'),
+    d.list.length ? d.list.map(x => el('button', { class: x === d.one ? 'on' : null, onclick: () => { store.set('board-pc-' + d.p.who, x.pc); render(); } },
+      `${x.pc}・v${x.ver}・${ago(x.at)}`)) : el('span', { class: 'small' }, '還沒有上傳參數'))));
+  const cell = (d, f) => d.one ? f(d.one.doc) : '';
+  const compare = (title, names, get) => {
+    const rows = names.map(n => {
+      const v = docs.map(d => cell(d, doc => get(doc, n)) || '');
+      const differ = docs.every(d => d.one) && v[0] !== v[1];
+      return el('tr', { class: differ ? 'diff' : null }, el('td', null, n), v.map(x => el('td', { class: 'wrap' }, x || '--')));
+    });
+    return el('section', { class: 'card' }, el('h2', null, title),
+      table(['項目', ...docs.map(d => label(d.p))], rows, '還沒有資料'));
+  };
+  const union = f => [...new Set(docs.flatMap(d => d.one ? f(d.one.doc) : []))];
+  const strat = (doc, n) => (doc.strategies || []).find(s => s.name === n);
+  const text = s => s ? [s.live ? '【實單】' : '模擬', s.rule, s.stop && `停損 ${s.stop}`, s.exit && `出場設定 ${s.exit}`, s.no_trade && `不下單 ${s.no_trade}`].filter(Boolean).join('・') : '';
+  const names = union(doc => (doc.strategies || []).map(s => s.name))
+    .sort((a, b) => docs.some(d => d.one && (strat(d.one.doc, b) || {}).live) - docs.some(d => d.one && (strat(d.one.doc, a) || {}).live));
+  return [pickers,
+    compare('共用參數', union(doc => (doc.common || []).map(c => c[0])), (doc, n) => ((doc.common || []).find(c => c[0] === n) || [])[1]),
+    compare('各策略（有實單的排前面）', names, (doc, n) => text(strat(doc, n))),
+    el('div', { class: 'small' }, '黃底 = 兩邊不一樣')];
+}
+
+function render() {
+  const main = $('main'), right = $('right');
+  right.textContent = ''; main.textContent = '';
+  $('at').textContent = data ? `更新 ${data.at.slice(5, 16)}` : '';
+  if (!code) {
+    const input = el('input', { type: 'password', placeholder: '貼上通行碼', autocomplete: 'off' });
+    const go = () => { const v = input.value.trim(); if (!v) return; code = v; store.set('board-code', v); error = ''; load(); };
+    input.onkeydown = e => { if (e.key === 'Enter') go(); };
+    main.append(el('div', { class: 'card login' }, el('h2', null, '輸入通行碼'), input, el('button', { class: 'on', onclick: go }, '進入'),
+      el('div', { class: 'err' }, error), el('div', { class: 'small' }, '通行碼只記在這個瀏覽器。')));
+    return;
+  }
+  right.append(el('button', { onclick: () => load() }, loading ? '讀取中…' : '重新整理'),
+    el('button', { onclick: () => { code = ''; data = null; error = ''; store.set('board-code', null); render(); } }, '登出'));
+  if (error) main.append(el('div', { class: 'card err' }, error));
+  if (!data) { main.append(el('div', { class: 'card small' }, '讀取中…')); return; }
+  const pick = (cur, v, text, set) => el('button', { class: cur === v ? 'on' : null, onclick: () => { set(v); render(); } }, text);
+  const setTab = v => { tab = v; store.set('board-tab', v); }, setMode = v => { mode = v; store.set('board-mode', v); };
+  main.append(el('div', { class: 'bar' },
+    pick(tab, 'perf', '績效', setTab), pick(tab, 'hold', '本盤與持倉', setTab), pick(tab, 'fill', '交易紀錄', setTab), pick(tab, 'par', '參數比較', setTab),
+    tab === 'par' ? null : [el('span', { class: 'gap' }), pick(mode, '實單', '實單', setMode), pick(mode, '模擬', '模擬', setMode)]));
+  if (tab === 'par') main.append(...paramView());
+  else {
+    const body = tab === 'perf' ? perfBody : tab === 'hold' ? holdBody : fillBody;
+    main.append(el('div', { class: 'two' }, ordered().map(p => personCard(p, body))));
+  }
+}
+
+async function load() {
+  clearTimeout(timer);
+  if (!code) { render(); return; }
+  loading = true; render();
+  const mine = code;
+  try {
+    // 不設自訂標頭：Apps Script 只吃「簡單請求」
+    const r = await fetch(BOARD_URL, { method: 'POST', body: JSON.stringify({ key: mine, action: 'board_get' }) });
+    const j = await r.json();
+    if (mine !== code) return;
+    if (j.ok && j.people) { data = j; error = ''; }
+    else if (j.error === '通行碼錯誤' || j.error === '密碼錯誤') { code = ''; data = null; store.set('board-code', null); error = '通行碼錯誤'; }
+    else error = '讀不到：' + (j.error || '接收程式還沒更新');
+  } catch (e) {
+    if (mine !== code) return;
+    error = '讀不到資料（網路問題？）' + (data ? '，下面是上次讀到的' : '');
+  }
+  loading = false; render();
+  if (code) timer = setTimeout(() => document.hidden ? null : load(), REFRESH);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && code) load(); });
+load();
+</script>
+</body>
+</html>
