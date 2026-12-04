@@ -6,57 +6,99 @@
 <meta name="robots" content="noindex">
 <title>多空下單機 兩人看板</title>
 <style>
+  :root { --bg:#f4f6fb; --card:#fff; --ink:#111827; --sub:#6b7280; --line:#e8ebf2; --head:#0f1b33; --accent:#f5b301;
+          --up:#d92d20; --down:#07875a; --upbg:#fef0ef; --downbg:#eaf7f1; --warn:#fff6da; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f1f5f9; color: #0f172a; font: 14px/1.45 "Microsoft JhengHei", system-ui, sans-serif; }
-  header { background: #0f172a; color: #fff; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  header b { color: #facc15; font-size: 16px; }
-  header .at { font-size: 12px; color: #cbd5e1; }
-  header .right { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
-  main { max-width: 1200px; margin: 0 auto; padding: 10px; }
-  button { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-  button.on { background: #facc15; border-color: #facc15; color: #0f172a; }
-  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .bar .gap { width: 16px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
-  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
-  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; min-width: 0; margin-bottom: 10px; }
-  .card h2 { margin: 0 0 6px; font-size: 16px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-  .card h3 { margin: 12px 0 4px; font-size: 13px; color: #475569; }
-  .small { font-size: 12px; color: #64748b; }
-  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
-  .num { background: #f8fafc; border-radius: 8px; padding: 6px; text-align: center; }
-  .num span { display: block; font-size: 11px; color: #64748b; }
-  .num strong { font-size: 18px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+  header { background: linear-gradient(120deg, #0f1b33, #1e3a6e); color: #fff; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 14px; }
+  header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 14px; padding-bottom: 10px; }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: 1px; }
+  header h1 em { color: var(--accent); font-style: normal; }
+  header .at { font-size: 12px; color: #b9c6e4; }
+  header .right { margin-left: auto; display: flex; gap: 6px; }
+  header button { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: #fff; }
+  nav { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); box-shadow: 0 2px 8px rgba(15,27,51,.05); }
+  nav .wrap { display: flex; gap: 2px; overflow-x: auto; }
+  nav button { border: 0; background: none; border-radius: 0; padding: 12px 16px; font-size: 15px; color: var(--sub); border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav button.on { color: var(--ink); border-bottom-color: var(--accent); background: none; }
+  button { font: inherit; font-weight: 700; font-size: 13px; border: 1px solid var(--line); background: var(--card); color: #374151; border-radius: 9px; padding: 6px 13px; cursor: pointer; }
+  button.on { background: var(--head); border-color: var(--head); color: #fff; }
+  main { padding: 14px 0 40px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; align-items: center; }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  @media (max-width: 940px) { .grid2 { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(15,27,51,.04); min-width: 0; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .card h3 { margin: 16px 0 6px; font-size: 14px; }
+  .small { font-size: 12px; color: var(--sub); font-weight: 400; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+  .kpi { background: #f8f9fc; border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px; }
+  .kpi span { display: block; font-size: 12px; color: var(--sub); }
+  .kpi strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+  .kpi.avg { background: var(--warn); border-color: var(--accent); }
+  table.stack td.l { text-align: left; font-weight: 700; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  svg.chart { display: block; width: 100%; height: 150px; margin-top: 10px; }
+  .axis { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+  nav .wrap { scrollbar-width: none; }
+  @media (max-width: 500px) { nav button { padding: 11px 8px; font-size: 14px; } }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: center; white-space: nowrap; }
-  th { background: #f8fafc; color: #475569; }
-  td.wrap { white-space: normal; text-align: left; min-width: 140px; }
-  .up { color: #dc2626; } .down { color: #059669; }
-  tr.live { background: #fef2f2; }
-  tr.diff td { background: #fef9c3; }
-  .login { max-width: 360px; margin: 48px auto; }
-  .login input { width: 100%; font: inherit; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin: 8px 0; }
-  .err { color: #dc2626; font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { background: #f8f9fc; color: var(--sub); font-size: 12px; }
+  th.l, td.l { text-align: left; }
+  td.wrapcell { white-space: normal; text-align: left; min-width: 170px; }
+  tbody tr:hover td { background: #fafbff; }
+  tr.sum td { background: #f8f9fc; font-weight: 700; }
+  tr.diff td { background: var(--warn); }
+  tr.click { cursor: pointer; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #eef1f7; color: #4b5563; }
+  .badge.live { background: var(--up); color: #fff; }
+  .chip { display: inline-block; font-size: 12px; background: #eef1f7; border-radius: 6px; padding: 0 6px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .bar { display: inline-block; width: 54px; height: 6px; border-radius: 9px; background: #eef1f7; vertical-align: middle; margin-right: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #3b66c4; }
+  .advice { list-style: none; margin: 0; padding: 0; }
+  .advice li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; margin-bottom: 6px; background: #f8f9fc; }
+  .advice li.stop { background: var(--upbg); } .advice li.go { background: var(--downbg); } .advice li.time { background: var(--warn); }
+  .advice b { white-space: nowrap; }
+  .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 18px; }
+  .params div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .params div span { color: var(--sub); font-size: 13px; }
+  .params div b { text-align: right; }
+  iframe { width: 100%; height: 80vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .login { max-width: 380px; margin: 56px auto; }
+  .login input { width: 100%; font: inherit; padding: 11px; border: 1px solid #cbd5e1; border-radius: 9px; margin: 8px 0 12px; }
+  .err { color: var(--up); font-weight: 700; }
+  /* 手機：參數表一個策略一張卡 */
+  @media (max-width: 760px) {
+    table.stack thead { display: none; }
+    table.stack tr { display: block; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; padding: 4px 0; }
+    table.stack td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 11px; white-space: normal; text-align: right; min-width: 0; }
+    table.stack td::before { content: attr(data-l); color: var(--sub); font-size: 12px; white-space: nowrap; }
+    table.stack td:first-child { font-weight: 700; font-size: 15px; justify-content: flex-start; }
+    table.stack td:first-child::before { content: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <b>多空下單機 兩人看板</b>
-  <span class="at" id="at"></span>
-  <span class="right" id="right"></span>
-</header>
-<main id="main"></main>
+<header><div class="wrap"><h1>多空下單機 <em>兩人看板</em></h1><span class="at" id="at"></span><span class="right" id="right"></span></div></header>
+<nav id="nav" hidden><div class="wrap" id="tabs"></div></nav>
+<main><div class="wrap" id="main"></div></main>
 <script>
 const BOARD_URL = 'https://script.google.com/macros/s/AKfycbxKA3t2Ck6ebF_e1uzT-vq16T1dL2dwBp9qrnTEDXveGkjCJ5xYDU6GROc9zgpkDh3nVg/exec';     // Apps Script「多空指標接收」公開部署（沒有通行碼什麼都讀不到）
 const REFRESH = 60000;
+const MIN_N = 8;          // 少於幾趟算「樣本少」，不下建議
 const $ = id => document.getElementById(id);
 const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
 };
-let code = store.get('board-code', ''), tab = store.get('board-tab', 'perf'), mode = store.get('board-mode', '實單');
-let data = null, error = '', loading = false, timer = 0;
+const ui = { tab: store.get('board-tab2', 'home'), who: store.get('board-who', 'both'), mode: store.get('board-mode', '實單'),
+             win: store.get('board-win', '30'), sort: 'net', open: '', day: '' };
+const setUi = (k, v) => { ui[k] = v; if (k !== 'open') store.set({ tab: 'board-tab2', who: 'board-who', mode: 'board-mode', win: 'board-win' }[k] || 'board-x', v); render(); };
+let code = store.get('board-code', ''), data = null, error = '', loading = false, timer = 0, seen = '';
 
 // 畫面一律用 DOM 組，不把上報的文字當 HTML
 function el(tag, attrs, ...kids) {
@@ -68,124 +110,377 @@ function el(tag, attrs, ...kids) {
   kids.flat(Infinity).forEach(c => { if (c !== null && c !== undefined && c !== false) n.append(c.nodeType ? c : String(c)); });
   return n;
 }
-const num = v => { const s = String(v === undefined ? '' : v).replace(/,/g, '').trim(); return s === '' || isNaN(+s) ? null : +s; };
+function svg(tag, attrs, ...kids) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v));
+  kids.flat(Infinity).forEach(c => { if (c) n.append(c.nodeType ? c : String(c)); });
+  return n;
+}
+const num = v => { const s = String(v === undefined || v === null ? '' : v).replace(/,/g, '').trim(); return s === '' || isNaN(+s) ? null : +s; };
 const money = v => v === null ? '--' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString();
 const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
-const mtd = v => el('td', { class: tone(v) }, money(v));
 const sessName = s => { const m = String(s).match(/^\d{4}(\d\d)(\d\d)_(.+)$/); return m ? `${m[1]}/${m[2]} ${m[3]}` : s; };
 const sessKey = s => String(s).slice(0, 8) + (String(s).endsWith('夜盤') ? '2' : '1');
+const dayMs = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
 const timeMs = t => { const m = String(t).match(/^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)/); return m ? Date.UTC(m[1], m[2] - 1, m[3], m[4] - 8, m[5], m[6]) : 0; };
 const ago = t => {
   const ms = timeMs(t); if (!ms) return '';
   const min = Math.floor((Date.now() - ms) / 60000);
   return min < 1 ? '剛剛' : min < 60 ? `${min} 分鐘前` : min < 1440 ? `${Math.floor(min / 60)} 小時前` : `${Math.floor(min / 1440)} 天前`;
 };
-const table = (head, rows, empty) => rows.length
-  ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, head.map(h => el('th', null, h)))), el('tbody', null, rows)))
-  : el('div', { class: 'small' }, empty);
 const label = p => p.who === data.you ? '我' : data.you === 'owner' ? '朋友' : '對方';
 const ordered = () => [...data.people].sort((a, b) => (b.who === data.you) - (a.who === data.you));
-
-// 這個人的電腦：最近上報的排前面；模擬只看最近上報的那一台（兩台都跑模擬，加起來會重複）
-function pcsOf(p) {
-  const last = {};
-  p.now.forEach(r => { if (!last[r[1]] || r[0] > last[r[1]]) last[r[1]] = r[0]; });
-  return Object.keys(last).sort((a, b) => last[a] < last[b] ? 1 : -1).map(pc => ({ pc, at: last[pc] }));
+const shown = () => ordered().filter(p => ui.who === 'both' || p.who === ui.who);
+const newestDoc = list => [...(list || [])].filter(x => x.doc).sort((a, b) => a.at < b.at ? 1 : -1);
+function pick(p, listName) {
+  const list = newestDoc(p[listName]);
+  return { list, one: list.find(x => x.pc === store.get('board-pc-' + p.who, '')) || list[0] };
 }
-function perfOf(p) {
-  const pcs = pcsOf(p), use = mode === '模擬' ? pcs.slice(0, 1).map(x => x.pc) : null;
+
+// ---------------------------------------------------------------- 分析
+const inWin = (sess, latest) => ui.win === '1' ? sess === latest : Date.now() - dayMs(sess) < +ui.win * 864e5 + 864e5;
+function summarize(rows) {                       // rows: [{sess, n, w, net, gp, gl}]
   const by = {};
-  p.perf.filter(r => r[3] === mode && (!use || use.includes(r[1]))).forEach(r => {
-    const a = by[r[2]] || (by[r[2]] = { sess: r[2], trades: 0, realized: 0, cost: 0, unreal: 0, net: 0 });
-    a.trades += num(r[4]) || 0; a.realized += num(r[5]) || 0; a.cost += num(r[6]) || 0; a.unreal += num(r[7]) || 0; a.net += num(r[8]) || 0;
+  let n = 0, w = 0, net = 0, gp = 0, gl = 0;
+  rows.forEach(r => { n += r.n; w += r.w; net += r.net; gp += r.gp; gl += r.gl; by[r.sess] = (by[r.sess] || 0) + r.net; });
+  const series = Object.keys(by).sort((a, b) => sessKey(a) < sessKey(b) ? -1 : 1).map(s => ({ sess: s, net: by[s] }));
+  let acc = 0, peak = 0, dd = 0;
+  series.forEach(x => { acc += x.net; x.acc = acc; peak = Math.max(peak, acc); dd = Math.max(dd, peak - acc); });
+  return { n, w, net, gp, gl, series, dd, rate: n ? w / n * 100 : null, avg: n ? net / n : null, pf: gl ? gp / gl : (gp ? Infinity : null) };
+}
+const parseRows = doc => doc.rows.map(r => ({ sess: r[0], name: doc.names[r[1]], live: r[2] === 1, n: r[3], w: r[4], net: r[5], gp: r[6], gl: r[7] }));
+const latestOf = rows => rows.reduce((m, r) => !m || sessKey(r.sess) > sessKey(m) ? r.sess : m, '');
+// 一個人（目前選的那台電腦）的成交整理 → {rows, latest, doc, pc, at}
+function statsOf(p) {
+  const s = pick(p, 'stats').one;
+  if (!s || !s.doc || !s.doc.rows) return null;
+  const rows = parseRows(s.doc);
+  return { rows, latest: latestOf(rows), doc: s.doc, pc: s.pc, at: s.at };
+}
+// 一個人的每台電腦：自己上傳的 + 主電腦從雲端硬碟帶上來的其他電腦（同一台以自己上傳的為準）
+function computersOf(p) {
+  const map = new Map();
+  const list = newestDoc(p.stats);                       // 新的在前
+  list.forEach(x => (x.doc.others || []).forEach(o => { if (!map.has(o.pc)) map.set(o.pc, { pc: o.pc, doc: o }); }));
+  [...list].reverse().forEach(x => { if (x.doc.rows) map.set(x.pc, { pc: x.pc, doc: x.doc }); });
+  return [...map.values()].map(c => { const rows = parseRows(c.doc); return { ...c, who: p.who, owner: label(p), rows, latest: latestOf(rows) }; });
+}
+function strategiesOf(p) {
+  const d = pick(p, 'params').one;
+  return d && d.doc.strategies ? d.doc.strategies : [];
+}
+const noTradeHours = text => {
+  const out = new Set();
+  String(text || '').split(',').forEach(part => {
+    const m = part.trim().match(/^(\d\d?):(\d\d)-(\d\d?):(\d\d)$/); if (!m) return;
+    const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+    for (let h = 0; h < 24; h++) { const t = h * 60; if (a <= b ? t >= a && t < b : t >= a || t < b) out.add(h); }
   });
-  return Object.values(by).sort((a, b) => sessKey(a.sess) < sessKey(b.sess) ? 1 : -1);
-}
-
-function personCard(p, body) {
-  const pcs = pcsOf(p);
-  return el('section', { class: 'card' },
-    el('h2', null, label(p), el('span', { class: 'small' }, pcs.length ? pcs.map(x => `${x.pc}（${ago(x.at)}上報）`).join('、') : '還沒有上報')),
-    body(p, pcs));
-}
-
-function perfBody(p) {
-  const rows = perfOf(p);
-  const newest = rows[0];
-  const day = r => new Date(Date.UTC(+r.sess.slice(0, 4), +r.sess.slice(4, 6) - 1, +r.sess.slice(6, 8))).getTime();
-  const week = rows.filter(r => Date.now() - day(r) < 7 * 864e5);
-  const sum = list => list.length ? list.reduce((s, r) => s + r.net, 0) : null;
-  const traded = rows.filter(r => r.trades > 0), wins = traded.filter(r => r.net > 0).length;
-  const box = (name, v) => el('div', { class: 'num' }, el('span', null, name), el('strong', { class: tone(v) }, money(v)));
-  return [
-    el('div', { class: 'nums' }, box(newest ? sessName(newest.sess) : '最近一盤', newest ? newest.net : null),
-      box('近 7 天', sum(week)), box(`近 ${rows.length} 盤`, sum(rows))),
-    el('div', { class: 'small' }, traded.length ? `有成交的 ${traded.length} 盤裡賺錢 ${wins} 盤（${Math.round(wins / traded.length * 100)}%）` : ''),
-    table(['盤別', '成交', '已實現', '手續費稅', '未實現', '淨合計'],
-      rows.map(r => el('tr', null, el('td', null, sessName(r.sess)), el('td', null, r.trades), mtd(r.realized),
-        el('td', null, Math.round(r.cost).toLocaleString()), mtd(r.unreal), mtd(r.net))),
-      `沒有${mode}的績效紀錄`),
-  ];
-}
-
-function holdBody(p, pcs) {
-  if (!pcs.length) return el('div', { class: 'small' }, '還沒有資料');
-  return pcs.map(({ pc, at }) => {
-    const rows = p.now.filter(r => r[1] === pc && r[3] === mode && r[4] !== '（還沒有成交）');
-    const sess = (p.now.find(r => r[1] === pc) || [])[2];
-    return [el('h3', null, `${pc}・${sessName(sess)}・${ago(at)}`),
-      table(['策略', '趟', '贏', '輸', '已實現', '未實現', '合計', '持倉'],
-        rows.map(r => el('tr', { class: r[4] === '合計' ? 'live' : null }, el('td', null, r[4]), el('td', null, r[5]), el('td', null, r[6]),
-          el('td', null, r[7]), mtd(num(r[9])), mtd(num(r[11])), mtd(num(r[12])), el('td', { class: 'wrap' }, r[10]))),
-        `這一盤沒有${mode}的成交或持倉`)];
+  return out;
+};
+// 建議：看最近 30 天；只是整理數字，不會改任何設定
+function adviceOf(p) {
+  const st = statsOf(p); if (!st) return null;
+  const out = [], list = strategiesOf(p);
+  const info = name => list.find(s => s.full === name || s.name === name);
+  const short = name => (info(name) || {}).name || name;
+  const computers = computersOf(p), allSim = computers.flatMap(c => c.rows.filter(r => !r.live));
+  const names = [...new Set([...st.rows, ...allSim].map(r => r.name))];
+  names.forEach(name => {
+    const s = info(name), live = summarize(st.rows.filter(r => r.name === name && r.live));
+    // 模擬：看全部電腦的平均（趟數、淨損益除以有成交的台數；勝率、獲利因子合算）
+    const pcs = computers.filter(c => c.rows.some(r => r.name === name && !r.live)).length || 1;
+    const all = summarize(allSim.filter(r => r.name === name)), sim = { ...all, n: Math.round(all.n / pcs), net: all.net / pcs };
+    const line = (x, kind) => `${kind} ${x.n} 趟、勝率 ${Math.round(x.rate)}%、淨 ${money(x.net)} 元`;
+    if (s && s.live && live.n >= MIN_N && live.net < 0) out.push({ kind: 'stop', w: -live.net, title: `${short(name)}：考慮取消實單`, why: line(live, '實單') });
+    else if (s && !s.live && sim.n >= MIN_N && sim.net > 0 && sim.pf >= 1.3) out.push({ kind: 'go', w: sim.net, title: `${short(name)}：可考慮勾實單`, why: line(sim, pcs > 1 ? `模擬（${pcs} 台平均）` : '模擬') });
+    else if (s && s.live && live.n >= MIN_N && live.net > 0 && live.pf >= 1.3) out.push({ kind: 'keep', w: live.net / 10, title: `${short(name)}：表現不錯，維持`, why: line(live, '實單') });
   });
-}
-
-function fillBody(p) {
-  const rows = p.fills.filter(r => r[3] === mode).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 150);
-  return table(['時間', '策略', '動作', '商品', '買賣', '口', '價格', '損益', '電腦'],
-    rows.map(r => el('tr', null, el('td', null, r[0].slice(5, 16)), el('td', null, r[4]), el('td', null, r[5]),
-      el('td', null, r[6] === '小台' ? r[6] : `${r[6]} ${r[7]}`), el('td', { class: r[8] === '買' ? 'up' : 'down' }, r[8]),
-      el('td', null, r[9]), el('td', null, r[10]), mtd(num(r[12])), el('td', null, r[1]))),
-    `沒有${mode}的成交（只保留 14 天）`);
-}
-
-// 參數：兩邊並排比較，不一樣的標黃色
-function paramView() {
-  const people = ordered();
-  const docs = people.map(p => {
-    const list = [...p.params].filter(x => x.doc).sort((a, b) => a.at < b.at ? 1 : -1);
-    return { p, list, one: list.find(x => x.pc === store.get('board-pc-' + p.who, '')) || list[0] };
+  const hours = {};
+  (st.doc.hours || []).forEach(h => {
+    const k = `${h[0]}|${h[2]}`, a = hours[k] || (hours[k] = { name: st.doc.names[h[0]], hour: h[2], n: 0, w: 0, net: 0 });
+    a.n += h[3]; a.w += h[4]; a.net += h[5];
   });
-  const pickers = el('section', { class: 'card' }, docs.map(d => el('div', { class: 'bar' },
-    el('b', null, label(d.p) + '：'),
-    d.list.length ? d.list.map(x => el('button', { class: x === d.one ? 'on' : null, onclick: () => { store.set('board-pc-' + d.p.who, x.pc); render(); } },
-      `${x.pc}・v${x.ver}・${ago(x.at)}`)) : el('span', { class: 'small' }, '還沒有上傳參數'))));
-  const cell = (d, f) => d.one ? f(d.one.doc) : '';
-  const compare = (title, names, get) => {
-    const rows = names.map(n => {
-      const v = docs.map(d => cell(d, doc => get(doc, n)) || '');
-      const differ = docs.every(d => d.one) && v[0] !== v[1];
-      return el('tr', { class: differ ? 'diff' : null }, el('td', null, n), v.map(x => el('td', { class: 'wrap' }, x || '--')));
-    });
-    return el('section', { class: 'card' }, el('h2', null, title),
-      table(['項目', ...docs.map(d => label(d.p))], rows, '還沒有資料'));
-  };
+  const hh = h => String(h).padStart(2, '0') + ':00';
+  Object.values(hours).filter(a => a.n >= MIN_N && a.net < 0 && a.w / a.n < 0.4).forEach(a => {
+    const s = info(a.name); if (!s || noTradeHours(s.no_trade).has(a.hour)) return;
+    out.push({ kind: 'time', w: -a.net, title: `${short(a.name)}：考慮加不下單時段 ${hh(a.hour)}-${hh((a.hour + 1) % 24)}`,
+               why: `實單＋模擬 ${a.n} 趟、勝率 ${Math.round(a.w / a.n * 100)}%、淨 ${money(a.net)} 元` });
+  });
+  const order = { stop: 0, time: 1, go: 2, keep: 3 };
+  return out.sort((a, b) => order[a.kind] - order[b.kind] || b.w - a.w);
+}
+
+// ---------------------------------------------------------------- 共用元件
+const kpi = (name, value, cls) => el('div', { class: 'kpi' }, el('span', null, name), el('strong', { class: cls || null }, value));
+const pfText = v => v === null ? '--' : v === Infinity ? '全賺' : v.toFixed(2);
+const rateCell = v => v === null ? '--' : el('span', null, el('span', { class: 'bar' }, el('i', { style: `width:${Math.round(v)}%` })), Math.round(v) + '%');
+function chart(series, height) {
+  if (series.length < 2) return el('div', { class: 'small' }, '成交不到 2 盤，還畫不出走勢');
+  const W = 600, H = height || 150, pad = 6;
+  const v = series.map(x => x.acc), lo = Math.min(0, ...v), hi = Math.max(0, ...v), span = hi - lo || 1;
+  const X = i => pad + i * (W - 2 * pad) / (series.length - 1), Y = n => pad + (hi - n) * (H - 2 * pad) / span;
+  const pts = v.map((n, i) => `${X(i).toFixed(1)},${Y(n).toFixed(1)}`).join(' ');
+  const color = v[v.length - 1] >= 0 ? '#d92d20' : '#07875a';
+  return svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', style: `height:${H}px` },
+    svg('line', { x1: 0, x2: W, y1: Y(0), y2: Y(0), stroke: '#cbd2e0', 'stroke-dasharray': '4 4', 'vector-effect': 'non-scaling-stroke' }),
+    svg('polygon', { points: `${X(0)},${Y(0)} ${pts} ${X(series.length - 1)},${Y(0)}`, fill: color, opacity: .09 }),
+    svg('polyline', { points: pts, fill: 'none', stroke: color, 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke' }),
+    series.map((x, i) => svg('rect', { x: X(i) - (W / series.length) / 2, y: 0, width: W / series.length, height: H, fill: 'transparent' },
+      svg('title', {}, `${sessName(x.sess)}　當盤 ${money(x.net)}　累計 ${money(x.acc)}`))));
+}
+const chartNote = series => series.length < 2 ? null : el('div', { class: 'small axis' }, el('span', null, sessName(series[0].sess)),
+  el('span', null, '累計淨損益'), el('span', null, sessName(series[series.length - 1].sess)));
+const spark = series => {
+  if (series.length < 2) return '';
+  const n = chart(series, 28); n.setAttribute('style', 'height:28px;width:96px;margin:0;display:inline-block');
+  return n;
+};
+function table(head, rows, empty, cls) {
+  if (!rows.length) return el('div', { class: 'small' }, empty);
+  return el('div', { class: 'scroll' }, el('table', { class: cls || null },
+    el('thead', null, el('tr', null, head.map(h => typeof h === 'string' ? el('th', null, h) : h))), el('tbody', null, rows)));
+}
+const th = (text, left) => el('th', { class: left ? 'l' : null }, text);
+const td = (label_, content, cls) => el('td', { 'data-l': label_, class: cls || null }, content);
+const seg = (key, options) => el('div', { class: 'seg' }, options.map(([v, text]) => el('button', { class: ui[key] === v ? 'on' : null, onclick: () => setUi(key, v) }, text)));
+const whoSeg = () => seg('who', [...ordered().map(p => [p.who, label(p)]), ['both', '兩人一起看']]);
+const modeSeg = () => seg('mode', [['實單', '實單'], ['模擬', '模擬（虛單）']]);
+const winSeg = () => seg('win', [['1', '最近一盤'], ['7', '近 7 天'], ['30', '近 30 天']]);
+const columns = fn => el('div', { class: shown().length > 1 ? 'grid2' : null }, shown().map(fn));
+function head(p, extra) {
+  const s = pick(p, 'params');
+  return el('h2', null, label(p), extra || null,
+    s.one ? el('span', { class: 'small' }, `${s.one.pc}・v${s.one.ver}・${ago(s.one.at)}上傳`) : el('span', { class: 'small' }, '還沒有上傳參數'),
+    s.list.length > 1 ? el('span', { class: 'seg' }, s.list.map(x => el('button', { class: x === s.one ? 'on' : null, onclick: () => { store.set('board-pc-' + p.who, x.pc); render(); } }, x.pc))) : null);
+}
+const needStats = () => el('div', { class: 'small' }, '這台下單機還沒上傳策略分析（要更新到 v1.67 以上並勾選上傳）。');
+function adviceList(p, limit) {
+  const a = adviceOf(p);
+  if (a === null) return needStats();
+  if (!a.length) return el('div', { class: 'small' }, `目前沒有建議（每個策略至少 ${MIN_N} 趟才下建議）`);
+  const icon = { stop: '🔴', time: '🟡', go: '🟢', keep: '✅' };
+  return [el('ul', { class: 'advice' }, a.slice(0, limit || a.length).map(x => el('li', { class: x.kind }, el('span', null, icon[x.kind]),
+    el('div', null, el('div', null, el('strong', null, x.title)), el('div', { class: 'small' }, x.why))))),
+    limit && a.length > limit ? el('button', { onclick: () => setUi('tab', 'stat') }, `看全部 ${a.length} 條`) : null];
+}
+
+// ---------------------------------------------------------------- 總覽
+function homeView() {
+  return [el('div', { class: 'controls' }, whoSeg(), modeSeg(), winSeg()), columns(p => {
+    const st = statsOf(p), live = ui.mode === '實單';
+    if (!st) {                                   // 舊版下單機：只有每盤總數
+      const rows = p.perf.filter(r => r[3] === ui.mode).map(r => ({ sess: r[2], n: num(r[4]) || 0, w: 0, net: num(r[8]) || 0, gp: 0, gl: 0 }));
+      const latest = rows.reduce((m, r) => !m || sessKey(r.sess) > sessKey(m) ? r.sess : m, '');
+      const x = summarize(rows.filter(r => inWin(r.sess, latest)));
+      return el('section', { class: 'card' }, head(p),
+        el('div', { class: 'kpis' }, kpi('淨損益（元）', rows.length ? money(x.net) : '--', tone(x.net)), kpi('成交筆數', x.n), kpi('最大回落', money(-x.dd))),
+        chart(x.series), el('h3', null, '建議'), needStats());
+    }
+    const rows = st.rows.filter(r => r.live === live && inWin(r.sess, st.latest)), x = summarize(rows);
+    const by = [...new Set(rows.map(r => r.name))].map(name => ({ name, s: summarize(rows.filter(r => r.name === name)) })).sort((a, b) => b.s.net - a.s.net);
+    const short = n => (strategiesOf(p).find(s => s.full === n) || {}).name || n;
+    const medals = by.filter(o => o.s.n >= MIN_N && o.s.net > 0).slice(0, 3);      // 獎牌只給趟數夠多的
+    const rank = by.map(o => el('tr', null, el('td', { class: 'l' }, medals.includes(o) ? ['🥇 ', '🥈 ', '🥉 '][medals.indexOf(o)] : '', short(o.name),
+        o.s.n < MIN_N ? [' ', el('span', { class: 'badge' }, '樣本少')] : null),
+      el('td', null, o.s.n), el('td', null, rateCell(o.s.rate)), el('td', { class: tone(o.s.net) }, money(o.s.net)),
+      el('td', { class: tone(o.s.avg) }, money(o.s.avg)), el('td', null, pfText(o.s.pf))));
+    return el('section', { class: 'card' }, head(p),
+      el('div', { class: 'kpis' }, kpi('淨損益（元）', x.n ? money(x.net) : '--', tone(x.net)), kpi('趟數', x.n), kpi('勝率', x.rate === null ? '--' : Math.round(x.rate) + '%'),
+        kpi('獲利因子（賺÷賠）', pfText(x.pf)), kpi('每趟平均', money(x.avg), tone(x.avg)), kpi('最大回落', x.n ? money(-x.dd) : '--', x.dd ? 'down' : '')),
+      chart(x.series), chartNote(x.series),
+      el('h3', null, '策略排行（照淨損益）'), table([th('策略', true), '趟', '勝率', '淨損益', '每趟平均', '獲利因子'], rank, `這段期間沒有${ui.mode}成交`),
+      el('h3', null, '今日建議（看近 30 天）'), adviceList(p, 5));
+  }), el('div', { class: 'small' }, '淨損益已扣手續費和稅。建議只是照過去成交整理，樣本少時偶然性很高，不會自動改任何設定。')];
+}
+
+// ---------------------------------------------------------------- 各台電腦比較
+const average = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+// 每個策略：各台的成績，再算「平均每台」（只平均這段期間有成交的電腦；勝率、獲利因子用全部趟數合起來算）
+function compareData(computers, live) {
+  const latest = latestOf(computers.flatMap(c => c.rows));
+  const rows = computers.map(c => ({ ...c, mine: c.rows.filter(r => r.live === live && inWin(r.sess, latest)) }));
+  const names = [...new Set(rows.flatMap(c => c.mine.map(r => r.name)))];
+  const items = names.map(name => {
+    const each = rows.map(c => { const m = c.mine.filter(r => r.name === name); return m.length ? summarize(m) : null; });
+    const got = each.filter(Boolean), all = summarize(rows.flatMap(c => c.mine.filter(r => r.name === name)));
+    return { name, each, pcs: got.length, n: average(got.map(s => s.n)), net: average(got.map(s => s.net)), rate: all.rate, avg: all.avg, pf: all.pf,
+             wins: got.filter(s => s.net > 0).length };
+  }).sort((a, b) => (b.n >= MIN_N) - (a.n >= MIN_N) || b.net - a.net);      // 趟數夠的排前面
+  return { rows, items };
+}
+function compareView() {
+  const computers = shown().flatMap(computersOf), live = ui.mode === '實單';
+  const top = [el('div', { class: 'controls' }, whoSeg(), modeSeg(), winSeg())];
+  if (!computers.length) return [...top, el('section', { class: 'card' }, needStats())];
+  const { rows, items } = compareData(computers, live);
+  const pcName = c => data.people.length > 1 && ui.who === 'both' ? `${c.owner}・${c.pc}` : c.pc;
+  const totals = rows.map(c => ({ c, s: summarize(c.mine) })), active = totals.filter(t => t.s.n);
+  const cards = el('section', { class: 'card' }, el('h2', null, `各台電腦${ui.mode}總成績`, el('span', { class: 'small' }, `${rows.length} 台，有成交 ${active.length} 台`)),
+    el('div', { class: 'kpis' },
+      active.length ? el('div', { class: 'kpi avg' }, el('span', null, '平均每台'), el('strong', { class: tone(average(active.map(t => t.s.net))) }, money(average(active.map(t => t.s.net)))),
+        el('span', null, `勝率 ${Math.round(summarize(rows.flatMap(c => c.mine)).rate)}%・${Math.round(average(active.map(t => t.s.n)))} 趟`)) : null,
+      totals.map(t => el('div', { class: 'kpi' }, el('span', null, pcName(t.c)), el('strong', { class: t.s.n ? tone(t.s.net) : null }, t.s.n ? money(t.s.net) : '--'),
+        el('span', null, t.s.n ? `勝率 ${Math.round(t.s.rate)}%・${t.s.n} 趟` : '這段期間沒有成交'),
+        el('span', null, t.c.latest ? `資料到 ${sessName(t.c.latest)}` : '')))));
+  const one = n => Number.isInteger(n) ? n : n.toFixed(1);
+  const body = items.map(o => el('tr', null, td('策略', el('span', null, shortName(o.name), o.n < MIN_N ? [' ', el('span', { class: 'badge' }, '樣本少')] : null), 'l'),
+    td('平均每台淨損益', el('strong', null, money(o.net)), tone(o.net)),
+    td('勝率（全部合算）', rateCell(o.rate)), td('每趟平均', money(o.avg), tone(o.avg)), td('獲利因子', pfText(o.pf)),
+    td('平均趟數', one(o.n)), td('賺錢的台數', `${o.wins} / ${o.pcs}`),
+    o.each.map((s, i) => td(pcName(rows[i]), s ? el('span', null, el('strong', { class: tone(s.net) }, money(s.net)), el('div', { class: 'small' }, `${s.n} 趟・${Math.round(s.rate)}%`)) : el('span', { class: 'small' }, '--')))));
+  return [...top, cards, el('section', { class: 'card' }, el('h2', null, `各策略平均比較（${ui.mode}）`, el('span', { class: 'small' }, '趟數夠的在前面，照「平均每台淨損益」排')),
+    table([th('策略', true), '平均每台淨損益', '勝率', '每趟平均', '獲利因子', '平均趟數', '賺錢的台數', ...rows.map(c => el('th', null, pcName(c)))], body, `這段期間沒有${ui.mode}成交`, 'stack'),
+    el('div', { class: 'small' }, '每台跑的時間不一樣長、而且看的是同一個行情，台數多不代表樣本多。其他電腦的紀錄是它們最後一次上傳到雲端硬碟的內容（平常每天早上一次）。'))];
+}
+const shortName = n => { for (const p of data.people) { const s = strategiesOf(p).find(s => s.full === n); if (s) return s.name; } return n; };
+
+// ---------------------------------------------------------------- 策略分析
+function statView() {
+  const sorts = [['net', '淨損益'], ['rate', '勝率'], ['pf', '獲利因子'], ['avg', '每趟平均'], ['n', '趟數']];
+  return [el('div', { class: 'controls' }, whoSeg(), modeSeg(), winSeg(), el('div', { class: 'seg' }, el('span', { class: 'small' }, '排序'),
+    sorts.map(([v, t]) => el('button', { class: ui.sort === v ? 'on' : null, onclick: () => setUi('sort', v) }, t)))),
+    shown().map(p => {
+      const st = statsOf(p);
+      if (!st) return el('section', { class: 'card' }, head(p), needStats());
+      const list = strategiesOf(p), live = ui.mode === '實單';
+      const names = [...new Set([...list.map(s => s.full || s.name), ...st.rows.map(r => r.name)])];
+      const items = names.map(name => {
+        const rows = st.rows.filter(r => r.name === name && r.live === live && inWin(r.sess, st.latest));
+        return { name, info: list.find(s => s.full === name || s.name === name), s: summarize(rows) };
+      });
+      const val = o => o.s[ui.sort] === null ? -Infinity : o.s[ui.sort];
+      const traded = items.filter(o => o.s.n).sort((a, b) => val(b) - val(a)), quiet = items.filter(o => !o.s.n);
+      const body = [];
+      traded.forEach(o => {
+        const key = p.who + o.name, nm = (o.info || {}).name || o.name;
+        body.push(el('tr', { class: 'click', onclick: () => setUi('open', ui.open === key ? '' : key) },
+          el('td', { class: 'l' }, ui.open === key ? '▾ ' : '▸ ', nm, ' ', o.info && o.info.live ? el('span', { class: 'badge live' }, '實單中') : el('span', { class: 'badge' }, '模擬')),
+          el('td', null, o.s.n), el('td', null, rateCell(o.s.rate)), el('td', { class: tone(o.s.net) }, money(o.s.net)),
+          el('td', { class: tone(o.s.avg) }, money(o.s.avg)), el('td', null, pfText(o.s.pf)), el('td', { class: 'down' }, money(-o.s.dd)),
+          el('td', null, spark(o.s.series)), el('td', null, o.s.n < MIN_N ? el('span', { class: 'badge' }, '樣本少') : '')));
+        if (ui.open === key) body.push(el('tr', null, el('td', { colspan: 9, class: 'wrapcell' }, detail(st, o))));
+      });
+      return el('section', { class: 'card' }, head(p),
+        table([th('策略（點一下看細節）', true), '趟', '勝率', '淨損益', '每趟平均', '獲利因子', '最大回落', '走勢', ''], body, `這段期間沒有${ui.mode}成交`),
+        quiet.length ? el('div', { class: 'small' }, `這段期間沒有${ui.mode}成交：` + quiet.map(o => (o.info || {}).name || o.name).join('、')) : null,
+        el('h3', null, '全部建議（看近 30 天）'), adviceList(p));
+    })];
+}
+function detail(st, o) {
+  const i = st.doc.names.indexOf(o.name), live = ui.mode === '實單' ? 1 : 0;
+  const hours = (st.doc.hours || []).filter(h => h[0] === i && h[1] === live);
+  const info = o.info || {};
+  return [info.rule ? el('div', null, el('strong', null, '怎麼進出：'), info.rule) : null,
+    info.hist ? el('div', { class: 'small' }, '下單機上的歷史勝率（回測）：' + info.hist) : null,
+    chart(o.s.series, 110),
+    el('div', { class: 'grid2' },
+      el('div', null, el('h3', null, '每一盤'), table([th('盤別', true), '趟', '贏', '淨損益', '累計'],
+        [...o.s.series].reverse().map(x => {
+          const r = st.rows.filter(r => r.name === o.name && r.live === !!live && r.sess === x.sess);
+          return el('tr', null, el('td', { class: 'l' }, sessName(x.sess)), el('td', null, r.reduce((s, r) => s + r.n, 0)), el('td', null, r.reduce((s, r) => s + r.w, 0)),
+            el('td', { class: tone(x.net) }, money(x.net)), el('td', { class: tone(x.acc) }, money(x.acc)));
+        }), '沒有資料')),
+      el('div', null, el('h3', null, '進場時段（近 30 天）'), table([th('時段', true), '趟', '勝率', '淨損益'],
+        hours.map(h => el('tr', null, el('td', { class: 'l' }, `${String(h[2]).padStart(2, '0')}:00`), el('td', null, h[3]), el('td', null, rateCell(h[4] / h[3] * 100)),
+          el('td', { class: tone(h[5]) }, money(h[5])))), '沒有資料')))];
+}
+
+// ---------------------------------------------------------------- 參數（全部）
+function recent(st, name, live) {
+  if (!st) return '--';
+  const x = summarize(st.rows.filter(r => r.name === name && r.live === live));
+  return x.n ? el('span', null, `${x.n} 趟・${Math.round(x.rate)}%・`, el('strong', { class: tone(x.net) }, money(x.net))) : '--';
+}
+function paramFull(p) {
+  const s = pick(p, 'params');
+  if (!s.one) return el('section', { class: 'card' }, head(p));
+  const doc = s.one.doc, st = statsOf(p);
+  const list = [...(doc.strategies || [])].sort((a, b) => b.live - a.live);
+  const rows = list.map(x => el('tr', null,
+    td('策略', x.full || x.name, 'wrapcell'),
+    td('下單', x.live ? el('span', { class: 'badge live' }, '實單') : el('span', { class: 'badge' }, '模擬')),
+    td('出場・停損規則', x.rule || '--', 'wrapcell'),
+    td('停損點數', x.stop || '--'),
+    td('出場設定', x.exit || '--'),
+    td('不下單時段', x.no_trade ? el('span', null, x.no_trade.split(',').map(t => el('span', { class: 'chip' }, t.trim()))) : '無', 'wrapcell'),
+    td('歷史勝率（回測）', x.hist || '--', 'wrapcell'),
+    td('近30天實單', recent(st, x.full || x.name, true)),
+    td('近30天模擬', recent(st, x.full || x.name, false))));
+  return el('div', null,
+    el('section', { class: 'card' }, head(p, el('span', { class: 'badge live' }, `實單 ${list.filter(x => x.live).length} 個`)),
+      el('div', { class: 'params' }, (doc.common || []).map(c => el('div', null, el('span', null, c[0]), el('b', null, c[1]))))),
+    el('section', { class: 'card' }, el('h2', null, `${label(p)}的全部策略（${list.length} 個，實單排前面）`),
+      table([th('策略', true), '下單', th('出場・停損規則', true), '停損點數', '出場設定', th('不下單時段', true), th('歷史勝率（回測）', true), '近30天實單', '近30天模擬'], rows, '還沒有資料', 'stack')));
+}
+function paramCompare() {
+  const docs = ordered().map(p => ({ p, one: pick(p, 'params').one }));
   const union = f => [...new Set(docs.flatMap(d => d.one ? f(d.one.doc) : []))];
+  const compare = (title, names, get) => el('section', { class: 'card' }, el('h2', null, title, el('span', { class: 'small' }, '黃底 = 兩邊不一樣')),
+    table([th('項目', true), ...docs.map(d => th(label(d.p), true))], names.map(n => {
+      const v = docs.map(d => d.one ? get(d.one.doc, n) || '' : '');
+      return el('tr', { class: docs.every(d => d.one) && v[0] !== v[1] ? 'diff' : null }, el('td', { class: 'l' }, n), v.map(x => el('td', { class: 'wrapcell' }, x || '--')));
+    }), '還沒有資料'));
   const strat = (doc, n) => (doc.strategies || []).find(s => s.name === n);
   const text = s => s ? [s.live ? '【實單】' : '模擬', s.rule, s.stop && `停損 ${s.stop}`, s.exit && `出場設定 ${s.exit}`, s.no_trade && `不下單 ${s.no_trade}`].filter(Boolean).join('・') : '';
-  const names = union(doc => (doc.strategies || []).map(s => s.name))
-    .sort((a, b) => docs.some(d => d.one && (strat(d.one.doc, b) || {}).live) - docs.some(d => d.one && (strat(d.one.doc, a) || {}).live));
-  return [pickers,
-    compare('共用參數', union(doc => (doc.common || []).map(c => c[0])), (doc, n) => ((doc.common || []).find(c => c[0] === n) || [])[1]),
-    compare('各策略（有實單的排前面）', names, (doc, n) => text(strat(doc, n))),
-    el('div', { class: 'small' }, '黃底 = 兩邊不一樣')];
+  return [compare('共用參數', union(doc => (doc.common || []).map(c => c[0])), (doc, n) => ((doc.common || []).find(c => c[0] === n) || [])[1]),
+    compare('各策略', union(doc => (doc.strategies || []).map(s => s.name)), (doc, n) => text(strat(doc, n)))];
+}
+function paramView() {
+  return [el('div', { class: 'controls' }, seg('who', [...ordered().map(p => [p.who, label(p) + '的全部參數']), ['both', '兩人比較']])),
+    ui.who === 'both' ? paramCompare() : shown().map(paramFull)];
 }
 
+// ---------------------------------------------------------------- 持倉、交易
+function holdView() {
+  return [el('div', { class: 'controls' }, whoSeg(), modeSeg()), columns(p => {
+    const last = {};
+    p.now.forEach(r => { if (!last[r[1]] || r[0] > last[r[1]]) last[r[1]] = r[0]; });
+    const pcs = Object.keys(last).sort((a, b) => last[a] < last[b] ? 1 : -1);
+    return el('section', { class: 'card' }, head(p), pcs.length ? pcs.map(pc => {
+      const rows = p.now.filter(r => r[1] === pc && r[3] === ui.mode && r[4] !== '（還沒有成交）');
+      const sess = (p.now.find(r => r[1] === pc) || [])[2];
+      return [el('h3', null, `${pc}・${sessName(sess)} `, el('span', { class: 'small' }, `${ago(last[pc])}上報`)),
+        table([th('策略', true), '趟', '贏', '輸', '已實現', '未實現', '合計', th('持倉', true)],
+          rows.map(r => el('tr', { class: r[4] === '合計' ? 'sum' : null }, el('td', { class: 'l' }, r[4]), el('td', null, r[5]), el('td', null, r[6]), el('td', null, r[7]),
+            [r[9], r[11], r[12]].map(v => el('td', { class: tone(num(v)) }, money(num(v)))), el('td', { class: 'wrapcell' }, r[10]))),
+          `這一盤沒有${ui.mode}的成交或持倉`)];
+    }) : el('div', { class: 'small' }, '還沒有資料'));
+  })];
+}
+function fillView() {
+  return [el('div', { class: 'controls' }, whoSeg(), modeSeg()), shown().map(p => {
+    const rows = p.fills.filter(r => r[3] === ui.mode).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 200);
+    return el('section', { class: 'card' }, head(p),
+      table([th('時間', true), th('策略', true), th('動作', true), th('商品', true), '買賣', '口', '價格', '損益（元）', th('電腦', true)],
+        rows.map(r => el('tr', null, el('td', { class: 'l' }, r[0].slice(5)), el('td', { class: 'l' }, r[4]), el('td', { class: 'l' }, r[5]),
+          el('td', { class: 'l' }, r[6] === '小台' ? r[6] : `${r[6]} ${r[7]}`), el('td', { class: r[8] === '買' ? 'up' : 'down' }, r[8]),
+          el('td', null, r[9]), el('td', null, r[10]), el('td', { class: tone(num(r[12])) }, money(num(r[12]))), el('td', { class: 'l' }, r[1]))),
+        `沒有${ui.mode}的成交（只保留 14 天）`));
+  })];
+}
+
+// ---------------------------------------------------------------- 每日參數報告
+const dayName = d => `${d.slice(4, 6)}/${d.slice(6)}`;
+function reportView() {
+  const r = data.report;
+  if (!r) return el('section', { class: 'card' }, el('h2', null, '每日參數報告'),
+    el('div', { class: 'small' }, '還沒有報告。報告每天早上 6 點做好，主人的下單機（v1.67 以上）開著就會自動傳上來。'));
+  const frame = el('iframe', { sandbox: 'allow-same-origin', title: '參數報告' });      // 不給跑程式
+  frame.srcdoc = r.html;
+  frame.onload = () => { try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 30 + 'px'; } catch (e) {} };
+  return [el('div', { class: 'controls' }, el('div', { class: 'seg' }, (data.reports || []).map(d =>
+    el('button', { class: d === r.day ? 'on' : null, onclick: () => { ui.day = d; load(); } }, dayName(d)))),
+    el('span', { class: 'small' }, `${dayName(r.day)} 的報告・${ago(r.at)}上傳・每天早上 6 點做一份`)), frame];
+}
+
+const TABS = [['home', '總覽', homeView], ['pcs', '各台比較', compareView], ['stat', '策略分析', statView], ['report', '每日報告', reportView], ['par', '參數', paramView],
+              ['hold', '本盤與持倉', holdView], ['fill', '交易紀錄', fillView]];
 function render() {
-  const main = $('main'), right = $('right');
-  right.textContent = ''; main.textContent = '';
+  const main = $('main'), right = $('right'), tabs = $('tabs'), y = window.scrollY;
+  right.textContent = ''; main.textContent = ''; tabs.textContent = '';
   $('at').textContent = data ? `更新 ${data.at.slice(5, 16)}` : '';
+  $('nav').hidden = !code || !data;
   if (!code) {
     const input = el('input', { type: 'password', placeholder: '貼上通行碼', autocomplete: 'off' });
     const go = () => { const v = input.value.trim(); if (!v) return; code = v; store.set('board-code', v); error = ''; load(); };
@@ -195,39 +490,39 @@ function render() {
     return;
   }
   right.append(el('button', { onclick: () => load() }, loading ? '讀取中…' : '重新整理'),
-    el('button', { onclick: () => { code = ''; data = null; error = ''; store.set('board-code', null); render(); } }, '登出'));
+    el('button', { onclick: () => { code = ''; data = null; error = ''; seen = ''; store.set('board-code', null); render(); } }, '登出'));
   if (error) main.append(el('div', { class: 'card err' }, error));
   if (!data) { main.append(el('div', { class: 'card small' }, '讀取中…')); return; }
-  const pick = (cur, v, text, set) => el('button', { class: cur === v ? 'on' : null, onclick: () => { set(v); render(); } }, text);
-  const setTab = v => { tab = v; store.set('board-tab', v); }, setMode = v => { mode = v; store.set('board-mode', v); };
-  main.append(el('div', { class: 'bar' },
-    pick(tab, 'perf', '績效', setTab), pick(tab, 'hold', '本盤與持倉', setTab), pick(tab, 'fill', '交易紀錄', setTab), pick(tab, 'par', '參數比較', setTab),
-    tab === 'par' ? null : [el('span', { class: 'gap' }), pick(mode, '實單', '實單', setMode), pick(mode, '模擬', '模擬', setMode)]));
-  if (tab === 'par') main.append(...paramView());
-  else {
-    const body = tab === 'perf' ? perfBody : tab === 'hold' ? holdBody : fillBody;
-    main.append(el('div', { class: 'two' }, ordered().map(p => personCard(p, body))));
-  }
+  const current = TABS.find(t => t[0] === ui.tab) || TABS[0];
+  TABS.forEach(t => tabs.append(el('button', { class: t === current ? 'on' : null, onclick: () => setUi('tab', t[0]) }, t[1])));
+  main.append(...[current[2]()].flat(Infinity).filter(Boolean));
+  window.scrollTo(0, y);
 }
 
 async function load() {
   clearTimeout(timer);
   if (!code) { render(); return; }
-  loading = true; render();
+  loading = true;
+  if (!data) render();
   const mine = code;
+  let changed = true;
   try {
     // 不設自訂標頭：Apps Script 只吃「簡單請求」
-    const r = await fetch(BOARD_URL, { method: 'POST', body: JSON.stringify({ key: mine, action: 'board_get' }) });
+    const r = await fetch(BOARD_URL, { method: 'POST', body: JSON.stringify({ key: mine, action: 'board_get', report: ui.day }) });
     const j = await r.json();
     if (mine !== code) return;
-    if (j.ok && j.people) { data = j; error = ''; }
-    else if (j.error === '通行碼錯誤' || j.error === '密碼錯誤') { code = ''; data = null; store.set('board-code', null); error = '通行碼錯誤'; }
+    if (j.ok && j.people) {
+      const now = JSON.stringify([j.people, j.reports, j.report]);
+      changed = now !== seen || !!error;
+      seen = now; data = j; error = '';
+    } else if (j.error === '通行碼錯誤' || j.error === '密碼錯誤') { code = ''; data = null; seen = ''; store.set('board-code', null); error = '通行碼錯誤'; }
     else error = '讀不到：' + (j.error || '接收程式還沒更新');
   } catch (e) {
     if (mine !== code) return;
     error = '讀不到資料（網路問題？）' + (data ? '，下面是上次讀到的' : '');
   }
-  loading = false; render();
+  loading = false;
+  if (changed) render(); else $('at').textContent = `更新 ${data.at.slice(5, 16)}`;       // 沒變就不重畫（報告不會一直跳回上面）
   if (code) timer = setTimeout(() => document.hidden ? null : load(), REFRESH);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && code) load(); });

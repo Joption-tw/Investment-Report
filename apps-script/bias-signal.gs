@@ -202,7 +202,9 @@ function traderReport_(body, props) {
   if (!pc || !TR_TIME.test(body.at || '') || !TR_SESS.test(body.sess || '')) return biasOut_({ ok: false, error: '格式錯誤' });
   const added = trStore_(BIAS_SHEET_ID, body, pc, props, 'trTrimmed');
   try { bdSaveParams_('owner', pc, body, props); } catch (err) {}     // 兩人看板的參數：失敗不影響成交上報
-  return biasOut_({ ok: true, added: added, tr: 1 });   // tr：下單機用來確認接收程式是新版（舊版會走多空紀錄那條、也回 ok）
+  let bd = 0;
+  try { bd = bdSaveExtras_('owner', pc, body, props) ? 1 : 0; } catch (err) {}     // 看板的分析、每日報告
+  return biasOut_({ ok: true, added: added, tr: 1, bd: bd });   // tr：下單機用來確認接收程式是新版（舊版會走多空紀錄那條、也回 ok）
 }
 
 // 把一次上報寫進指定的試算表（自己的 = 投資報表試算表；朋友的 = 兩人看板那個不公開的），回傳新增幾筆成交
