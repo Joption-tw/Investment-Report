@@ -1,5 +1,12 @@
 # 歐大的投資報表 進度
 
+## 最後更新
+- 版本：沒有版號（網站）
+- 完成了什麼：11/27 多空下單機成交區可排序、可開合
+- 目前狀態：上線中，GitHub Actions 自動存每盤績效
+- 下一步：沒有待辦
+- 電腦：SUNTRE　時間：2026-12-05 19:26
+
 ## 這是什麼
 https://joption-tw.github.io/Investment-Report/ ：總表 `index.html`、單一帳號頁 `account.html?id=<代號>`（共用 `common.js`）。推 main 就上線；GitHub Actions 會自己存檔 commit，改之前先 `git pull`。
 
