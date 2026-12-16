@@ -378,7 +378,12 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
             if (prevWeekLast && resetBase(state) === resetBase(prevWeekLast)) {
                 carried = true; row.carried = true;
                 basePnl = prevWeekLast.total.pnl; basePersonal = prevWeekLast.total.personal;
-                prevWeekLast.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
+                // 每個帳號各自判斷：改過名字的用代號對上；試算表獲利已經從頭算的（跟上週差 >1% 起始資產，例：示範帳號資產被重設）不扣上週
+                const keyOf = n => (accountOf(n) || {}).id || cleanName(n);
+                state.accounts.forEach(a => {
+                    const p = prevWeekLast.accounts.find(x => keyOf(x.name) === keyOf(a.name));
+                    if (p && p.pnl !== null && a.pnl !== null && Math.abs((a.base || 0) - (p.base || 0)) <= 0.5 && Math.abs(a.pnl - p.pnl) <= (a.base || 0) * 0.01) baseAcc[a.name] = p.pnl;
+                });
             } else { basePnl = 0; basePersonal = 0; }
         } else if (carried && prev && resetBase(state) !== resetBase(prev)) {   // 上一盤之後才重設：這一盤從重設起算
             basePnl = 0; basePersonal = 0; carried = false;
