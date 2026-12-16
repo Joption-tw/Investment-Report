@@ -89,7 +89,7 @@ const ACCOUNTS = [
     { id: 'richdad',    name: '富爸爸' },
     { id: 'rick',       name: 'Rick', home: false },
     { id: 'mom',        name: '媽媽帳號' },
-    { id: 'tianxia',    name: '天下一統' }
+    { id: 'tianxia',    name: '天下一統', alias: ['林口新電腦_統一', '林口新電腦_統一(主)'] }
 ];
 const cleanName  = s => String(s || '').trim().replace(/\((主|副)\)$/, '');
 const accountOf  = raw => { const n = cleanName(raw); return ACCOUNTS.find(a => a.name === n || (a.alias || []).includes(n)) || null; };
@@ -155,9 +155,12 @@ const nowStr   = () => tpeNow().toISOString().slice(0, 16).replace('T', ' ');
 const parseSnapshots = (rows) => {
     const snaps = [];
     rows.forEach((r, i) => {
-        const t = /^\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}$/.test((r[0] || '').trim()) ? wallMs(r[0]) : null;
-        if (t === null || !rows[i + 1] || (rows[i + 1][0] || '').trim() !== '社群暱稱') return;
-        const accounts = []; let total = null;
+        const cell = (r[0] || '').trim();
+        let t = /^\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}$/.test(cell) ? wallMs(cell) : null;
+        // 保險：時間格被存成純數字（例「46,373」，格式跑掉）時，改用各帳號「更新時間」最新的一筆當時間（日期用今天；比現在晚太多就算昨天）
+        const numericStamp = t === null && /^[\d,]+(\.\d+)?$/.test(cell);
+        if ((t === null && !numericStamp) || !rows[i + 1] || (rows[i + 1][0] || '').trim() !== '社群暱稱') return;
+        const accounts = []; let total = null, latestUpd = null;
         for (const c of rows.slice(i + 2, i + 32)) {
             const name = (c[0] || '').trim();
             if (!name || name === '社群暱稱') break;
@@ -165,8 +168,16 @@ const parseSnapshots = (rows) => {
                 total = { pnl: toNum(c[5]), personal: toNum(c[3]), base: accounts.reduce((s, a) => s + (a.base || 0), 0) };
                 break;
             }
+            const um = String(c[1] || '').trim().match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+            if (um) { const sec = +um[1] * 3600 + +um[2] * 60 + +um[3]; if (latestUpd === null || sec > latestUpd) latestUpd = sec; }
             accounts.push({ name: cleanName(name), pnl: toNum(c[5]), base: toNum(c[11]), ratio: toNum(c[2]), delta: toNum(c[3]), tv: toNum(c[4]),
                             rate: toNum(c[6]), margin: toNum(c[8]), asset: toNum(c[10]), pts: toNum(c[12]) });
+        }
+        if (numericStamp) {
+            if (latestUpd === null) return;
+            const nowMs = tpeNow().getTime();
+            t = Date.UTC(+ymd(tpeNow()).slice(0, 4), +ymd(tpeNow()).slice(5, 7) - 1, +ymd(tpeNow()).slice(8, 10)) + latestUpd * 1000;
+            if (t > nowMs + 10 * 60e3) t -= 864e5;
         }
         if (total && total.pnl !== null && accounts.length) snaps.push({ t, fut: toNum(r[13]), total, accounts, ...slotAt(new Date(t)) });
     });
