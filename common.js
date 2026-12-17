@@ -390,6 +390,8 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
         } else if (prev) {
             basePnl = prev.total.pnl; basePersonal = prev.total.personal;
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
+            // 帳號起始資產中途變了（出入金／重設）：試算表獲利是對新起始資產重算的，上一盤的獲利要跟著換算成同一個基準才能相減
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => x.name === a.name); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
         } else if (state.open && state.open.total !== null) {   // 前面幾盤沒存到（例：剛開始記錄）→ 以本盤開盤第一筆為基準
             basePnl = state.open.total; baseAcc = state.open.accounts; row.approx = true;
         }
