@@ -81,7 +81,7 @@ const fetchVixLatest = async () => {
 // ===== 帳號網址：account.html?id=<代號>；home: false 的帳號頁不顯示「← 總表」=====
 const ACCOUNTS = [
     { id: 'demo',       name: '示範帳號', title: ['選擇權雙賣平衡下單機', '示範帳號'] },   // title：績效頁標題改用這個，不放「歐大的投資報表」小字
-    { id: 'kgi',        name: '歐大_凱基' },
+    { id: 'kgi',        name: '歐大_凱基', alias: ['雅典娜'] },   // 12/18 試算表改名雅典娜；存檔／兩分鐘紀錄裡還是舊名
     { id: 'main',       name: '大帳號' },
     { id: 'gary',       name: 'gary-lan' },
     { id: 'mtk',        name: '聯發哥', alias: ['連發哥'], home: false },
@@ -350,7 +350,8 @@ const settleClose = (s, next) => {
 
 // 歐大個人獲利 = 各帳號獲利 × 持分（用兩分鐘紀錄 95 筆資料回推，誤差 < 1 元）；合計不含天下一統。起始資金被重設時用來換算
 const PERSONAL_SHARE = { '示範帳號': 1, '歐大_凱基': 1, '大帳號': 1, 'gary-lan': 0.1, '聯發哥': 0.28, '獨孤求敗_元富': 1, '富爸爸': 1, 'Rick': 0.15, '媽媽帳號': 1 };
-const shareOf = name => { const n = cleanName(name); if (/統一/.test(n)) return { group: 0, pers: 0 }; return { group: 1, pers: PERSONAL_SHARE[n] !== undefined ? PERSONAL_SHARE[n] : 0 }; };
+const accKey = n => (accountOf(n) || {}).id || cleanName(n);   // 帳號改過名字時用代號對上
+const shareOf = name => { const n = (accountOf(name) || {}).name || cleanName(name); if (/統一/.test(n)) return { group: 0, pers: 0 }; return { group: 1, pers: PERSONAL_SHARE[n] !== undefined ? PERSONAL_SHARE[n] : 0 }; };
 
 // ===== 一週 10 盤：每盤的勝敗、獲利、累積 =====
 // 每盤獲利 = 本盤收盤的本週累積獲利 − 上一盤收盤的本週累積獲利（週三夜盤是一週第一盤，起始資產重設後從 0 起算）
@@ -393,17 +394,19 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
             // 試算表獲利是從週三開盤起算，所以上一盤的獲利要換算成同一個基準再相減（= 兩盤資產的差），不能直接從 0 起算
             // 合計與個人獲利都是各帳號獲利加總（天下一統不算在合計；個人獲利只算歐大自己的持分，比例見 PERSONAL_SHARE），所以按各帳號起始資產差換算
             let dGroup = 0, dPers = 0;
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => x.name === a.name); if (!p || !a.base || !p.base) return; const d = a.base - p.base, k = shareOf(a.name); dGroup += d * k.group; dPers += d * k.pers; });
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (!p || !a.base || !p.base) return; const d = a.base - p.base, k = shareOf(a.name); dGroup += d * k.group; dPers += d * k.pers; });
             basePnl = prev.total.pnl - dGroup;
             basePersonal = prev.total.personal !== null ? prev.total.personal - dPers : 0;
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => x.name === a.name); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
+            state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
             carried = false;
         } else if (prev) {
             basePnl = prev.total.pnl; basePersonal = prev.total.personal;
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
+            state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
             // 帳號起始資產中途變了（出入金／重設）：試算表獲利是對新起始資產重算的，上一盤的獲利要跟著換算成同一個基準才能相減
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => x.name === a.name); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
         } else if (state.open && state.open.total !== null) {   // 前面幾盤沒存到（例：剛開始記錄）→ 以本盤開盤第一筆為基準
             basePnl = state.open.total; baseAcc = state.open.accounts; row.approx = true;
         }
