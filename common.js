@@ -395,18 +395,25 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
             // 合計與個人獲利都是各帳號獲利加總（天下一統不算在合計；個人獲利只算歐大自己的持分，比例見 PERSONAL_SHARE），所以按各帳號起始資產差換算
             let dGroup = 0, dPers = 0;
             state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (!p || !a.base || !p.base) return; const d = a.base - p.base, k = shareOf(a.name); dGroup += d * k.group; dPers += d * k.pers; });
-            basePnl = prev.total.pnl - dGroup;
-            basePersonal = prev.total.personal !== null ? prev.total.personal - dPers : 0;
+            basePnl = prev.total.pnl - dGroup + ((state.total.flowAll || 0) - (prev.total.flowAll || 0));
+            basePersonal = prev.total.personal !== null ? prev.total.personal - dPers + ((state.total.flowAllPers || 0) - (prev.total.flowAllPers || 0)) : 0;
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
             state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base) + ((a.flowAll || 0) - (p.flowAll || 0)); });
             carried = false;
         } else if (prev) {
             basePnl = prev.total.pnl; basePersonal = prev.total.personal;
+            // 帳號起始資產中途變了：試算表合計也跟著變，基準同樣換算（各帳號起始資產差 + 這段時間的出入金）
+            let dG = 0, dP = 0;
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (!p || !a.base || !p.base || Math.abs(a.base - p.base) <= 0.5) return; const d = a.base - p.base, k = shareOf(a.name); dG += d * k.group; dP += d * k.pers; });
+            if (dG || dP || state.total.flowAll || prev.total.flowAll) {
+                basePnl = prev.total.pnl - dG + ((state.total.flowAll || 0) - (prev.total.flowAll || 0));
+                if (basePersonal !== null && basePersonal !== undefined) basePersonal = basePersonal - dP + ((state.total.flowAllPers || 0) - (prev.total.flowAllPers || 0));
+            }
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
             state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
             // 帳號起始資產中途變了（出入金／重設）：試算表獲利是對新起始資產重算的，上一盤的獲利要跟著換算成同一個基準才能相減
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base) + ((a.flowAll || 0) - (p.flowAll || 0)); });
         } else if (state.open && state.open.total !== null) {   // 前面幾盤沒存到（例：剛開始記錄）→ 以本盤開盤第一筆為基準
             basePnl = state.open.total; baseAcc = state.open.accounts; row.approx = true;
         }
@@ -510,21 +517,25 @@ const baseSumOf = accounts => accounts.reduce((s, a) => s + (a.base || 0), 0);
 const flowsFor = (adj, name, base, t, baseSum) => (adj || []).filter(x => x.kind === 'flow' && x.name === cleanName(name) && x.base === base && t >= x.t
                                                                      && (baseSum === undefined || Math.abs(baseSum - x.baseSum) < 1))
     .reduce((s, x) => ({ pnl: s.pnl + x.pnl, personal: s.personal + x.personal }), { pnl: 0, personal: 0 });
+// 出入金累計（不看起始資產有沒有重設）：起始資產重設後，上一盤的獲利換算要把這段時間的出入金補回去（例：Rick 12/18 出金 111,769）
+const flowsAll = (adj, name, t) => (adj || []).filter(x => x.kind === 'flow' && x.name === cleanName(name) && t >= x.t)
+    .reduce((s, x) => ({ pnl: s.pnl + x.pnl, personal: s.personal + x.personal }), { pnl: 0, personal: 0 });
 const applyAdjust = (s, adj) => {
     if (!s || !adj || !adj.length || !s.accounts) return s;
     const t = s.t !== undefined ? s.t : wallMs(s.at), sum = baseSumOf(s.accounts);
-    let dTotal = 0, dPers = 0;
+    let dTotal = 0, dPers = 0, fAll = 0, fAllP = 0;
     const accounts = s.accounts.map(a => {
         if (a.pnl === null) return a;
-        const f = flowsFor(adj, a.name, a.base, t, sum);
+        const f = flowsFor(adj, a.name, a.base, t, sum), fa = flowsAll(adj, a.name, t);
         let pnl = a.pnl - f.pnl;
-        dTotal -= f.pnl; dPers -= f.personal;
+        dTotal -= f.pnl; dPers -= f.personal; fAll += fa.pnl; fAllP += fa.personal;
         adj.forEach(x => { if (x.kind === 'move' && x.name === cleanName(a.name) && s.id === x.session) { pnl += x.pnl; dTotal += x.pnl; dPers += x.personal; } });
-        return pnl === a.pnl ? a : { ...a, pnl };
+        return pnl === a.pnl && !fa.pnl ? a : { ...a, pnl, flowAll: fa.pnl };
     });
-    if (!dTotal && !dPers) return s;
+    if (!dTotal && !dPers && !fAll && !fAllP) return s;
     return { ...s, accounts, total: { ...s.total, pnl: s.total.pnl === null ? null : s.total.pnl + dTotal,
-                                      personal: s.total.personal === null || s.total.personal === undefined ? s.total.personal : s.total.personal + dPers } };
+                                      personal: s.total.personal === null || s.total.personal === undefined ? s.total.personal : s.total.personal + dPers,
+                                      flowAll: fAll, flowAllPers: fAllP } };
 };
 
 // 總表的「當盤獲利」：現在這一盤開盤前的累積獲利（基準），總表每 10 秒的累積獲利減掉它就是當盤
