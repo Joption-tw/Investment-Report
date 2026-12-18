@@ -385,8 +385,14 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
                     if (p && p.pnl !== null && a.pnl !== null && Math.abs((a.base || 0) - (p.base || 0)) <= 0.5 && Math.abs(a.pnl - p.pnl) <= (a.base || 0) * 0.01) baseAcc[a.name] = p.pnl;
                 });
             } else { basePnl = 0; basePersonal = 0; }
-        } else if (carried && prev && resetBase(state) !== resetBase(prev)) {   // 上一盤之後才重設：這一盤從重設起算
-            basePnl = 0; basePersonal = 0; carried = false;
+        } else if (carried && prev && resetBase(state) !== resetBase(prev)) {   // 上一盤之後才重設：本週累積改成對新起始資產重算（例：12/18 歐大把起始資金改成週三 15:00 的資產）
+            // 試算表獲利是從週三開盤起算，所以上一盤的獲利要換算成同一個基準再相減（= 兩盤資產的差），不能直接從 0 起算
+            const dBase = resetBase(state) - resetBase(prev);
+            basePnl = prev.total.pnl - dBase;
+            basePersonal = prev.total.personal !== null && prev.total.pnl ? prev.total.personal - dBase * prev.total.personal / prev.total.pnl : 0;   // 個人獲利沒有各帳號明細，按上一盤個人佔比換算
+            prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
+            state.accounts.forEach(a => { const p = prev.accounts.find(x => x.name === a.name); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base); });
+            carried = false;
         } else if (prev) {
             basePnl = prev.total.pnl; basePersonal = prev.total.personal;
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
