@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18 17:44",
+ "updated": "2026-12-19 00:18",
  "sessions": [
   {
    "id": "2026-10-28D",
@@ -9800,7 +9800,12 @@
      "many": true
     },
     "bb": null,
-    "vix": null
+    "vix": {
+     "last": 37.52,
+     "chg": -0.06,
+     "pct": -0.16,
+     "many": true
+    }
    }
   }
  ]
