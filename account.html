@@ -304,7 +304,7 @@
             // 模擬比值：多空指標＋反轉訊號換成「給 Joption 的參數值 p」，再換成 Joption 的買權比值中心點 0.5 − p/2（淡色帶 = 第 1 級 ±0.12）；
             // 畫 5 分鐘平均的平滑曲線，顏色跟實際買權比值（金色）分開
             { key: 'sim',    label: '模擬比值',       axis: 'ratio',  color: '#0891b2', src: 'bias', z: 4, d: 2 }
-        ];
+        ].filter(s => !(new URLSearchParams(location.search).get('id') === 'demo' && ['bias', 'revs', 'rev', 'sim'].includes(s.key)));   // 示範帳號頁不放多空／反轉／模擬比值（歐大 2026-12-21）
         // 照監控程式預設設定回放 Joption 參數值：平常 = 多空指標；反轉訊號跟指標相反時覆蓋 3 分鐘反向 30%；
         // 前 30 分鐘期貨走 50 點以上時逆勢訊號不採用；最大範圍 ±100（網站讀不到各台電腦的右鍵設定，一律用預設）
         const JO_FLIP = 30, JO_HOLD = 3 * 60e3, JO_MAX = 100, SIM_BAND = '模擬比值第 1 級', SIM_AVG = 5 * 60e3;
