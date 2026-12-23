@@ -323,10 +323,10 @@ const tradeStats = (week, points, futs) => {
 
 // 只看某一個帳號：把該帳號當成「合計」（週三夜盤歸零的判斷仍用全部帳號的起始資產）
 const accountView = (s, name) => {
-    const a = s.accounts.find(x => x.name === name);
+    const a = s.accounts.find(x => x.name === name) || s.accounts.find(x => accKey(x.name) === accKey(name));   // 改過名字的帳號用代號對
     if (!a) return null;
-    return { ...s, total: { pnl: a.pnl, personal: null, base: a.base, resetBase: s.total.resetBase !== undefined ? s.total.resetBase : s.total.base }, accounts: [a],
-             open: s.open && s.open.accounts[name] !== undefined ? { ...s.open, total: s.open.accounts[name] } : undefined };
+    return { ...s, total: { pnl: a.pnl, personal: null, base: a.base, solo: true, resetBase: s.total.resetBase !== undefined ? s.total.resetBase : s.total.base }, accounts: [a],
+             open: s.open && s.open.accounts[a.name] !== undefined ? { ...s.open, total: s.open.accounts[a.name] } : undefined };
 };
 
 // 收盤快照常在最後幾秒平倉之前就記了（例：11/9 凱基 13:45:29 還剩 108 點，15:02 才看到 0 點、多 184 元），
@@ -353,9 +353,15 @@ const PERSONAL_SHARE = { '示範帳號': 1, '歐大_凱基': 1, '大帳號': 1, 
 const accKey = n => (accountOf(n) || {}).id || cleanName(n);   // 帳號改過名字時用代號對上
 const shareOf = name => { const n = (accountOf(name) || {}).name || cleanName(name); if (/統一|一統/.test(n)) return { group: 0, pers: 0 }; return { group: 1, pers: PERSONAL_SHARE[n] !== undefined ? PERSONAL_SHARE[n] : 0 }; };
 
+// 試算表獲利已經從頭算（資產被重設）：只有示範帳號會這樣（週三晚資產重設回 100 萬）。
+// 其他帳號變動超過 1% 是真的賺賠或出入金，不能當成重設（例：聯發哥 11/18 出金 126 萬）
+const wasReset = (name, base, pnl, prevPnl) => accKey(name) === 'demo' && Math.abs(pnl - prevPnl) > (base || 0) * 0.01 && Math.abs(pnl) < Math.abs(pnl - prevPnl);
+
 // ===== 一週 10 盤：每盤的勝敗、獲利、累積 =====
 // 每盤獲利 = 本盤收盤的本週累積獲利 − 上一盤收盤的本週累積獲利（週三夜盤是一週第一盤，起始資產重設後從 0 起算）
 const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
+    // 單一帳號頁（solo）：合計就是這個帳號自己，天下一統也要算
+    const kOf = (s, name) => s.total.solo ? { group: 1, pers: 0 } : shareOf(name);
     const resetBase = s => s.total.resetBase !== undefined ? s.total.resetBase : s.total.base;
     const raw = SLOT_DEFS.map((_, i) => sessions.find(s => s.week === week && s.slot === i) || (live && live.week === week && live.slot === i ? live : null));
     const nextWeekFirst = sessions.find(s => s.week > week);
@@ -387,36 +393,30 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
                 const keyOf = n => (accountOf(n) || {}).id || cleanName(n);
                 state.accounts.forEach(a => {
                     const p = prevWeekLast.accounts.find(x => keyOf(x.name) === keyOf(a.name));
-                    if (p && p.pnl !== null && a.pnl !== null && Math.abs((a.base || 0) - (p.base || 0)) <= 0.5 && Math.abs(a.pnl - p.pnl) <= (a.base || 0) * 0.01) baseAcc[a.name] = p.pnl;
+                    if (p && p.pnl !== null && a.pnl !== null && Math.abs((a.base || 0) - (p.base || 0)) <= 0.5 && !wasReset(a.name, a.base, a.pnl, p.pnl)) baseAcc[a.name] = p.pnl;
                     // 已經從頭算的帳號，合計和個人獲利也不能再扣它上週的獲利（例：12/23 示範帳號重設，總績效多扣 30,987）
-                    else if (p && p.pnl !== null && a.pnl !== null) { const k = shareOf(a.name); basePnl -= p.pnl * k.group; if (basePersonal !== null && basePersonal !== undefined) basePersonal -= p.pnl * k.pers; }
+                    else if (p && p.pnl !== null && a.pnl !== null) { const k = kOf(state, a.name); basePnl -= p.pnl * k.group; if (basePersonal !== null && basePersonal !== undefined) basePersonal -= p.pnl * k.pers; }
                 });
             } else { basePnl = 0; basePersonal = 0; }
             carryPnl = basePnl; carryPers = basePersonal || 0;
-        } else if (carried && prev && resetBase(state) !== resetBase(prev)) {   // 上一盤之後才重設：本週累積改成對新起始資產重算（例：12/18 歐大把起始資金改成週三 15:00 的資產）
-            // 試算表獲利是從週三開盤起算，所以上一盤的獲利要換算成同一個基準再相減（= 兩盤資產的差），不能直接從 0 起算
-            // 合計與個人獲利都是各帳號獲利加總（天下一統不算在合計；個人獲利只算歐大自己的持分，比例見 PERSONAL_SHARE），所以按各帳號起始資產差換算
-            let dGroup = 0, dPers = 0;
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (!p || !a.base || !p.base) return; const d = a.base - p.base, k = shareOf(a.name); dGroup += d * k.group; dPers += d * k.pers; });
-            basePnl = prev.total.pnl - dGroup + ((state.total.flowAll || 0) - (prev.total.flowAll || 0));
-            basePersonal = prev.total.personal !== null ? prev.total.personal - dPers + ((state.total.flowAllPers || 0) - (prev.total.flowAllPers || 0)) : 0;
-            prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
-            state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base) + ((a.flowAll || 0) - (p.flowAll || 0)); });
-            carried = false;
         } else if (prev) {
+            // 每盤獲利 = 資產（起始資產＋試算表獲利）的變動 − 這段時間的出入金，跟起始資產何時重設無關。
+            // a.pnl 已經扣掉 a.flow（還沒被重設吸收的出入金）；flowAll 是出入金累計（不管有沒有被吸收）。
+            // shift = 上一盤的獲利要換算多少才跟這一盤同一個基準（沒重設也沒出入金時是 0）
+            // 合計與個人獲利都是各帳號加總（天下一統不算在合計；個人獲利只算歐大的持分，見 PERSONAL_SHARE），用同樣的比例換算
+            if (resetBase(state) !== resetBase(prev)) carried = false;   // 上一盤之後才重設：本週累積改成直接用新起始資產算的
             basePnl = prev.total.pnl; basePersonal = prev.total.personal;
-            // 帳號起始資產中途變了：試算表合計也跟著變，基準同樣換算（各帳號起始資產差 + 這段時間的出入金）
-            let dG = 0, dP = 0;
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (!p || !a.base || !p.base || Math.abs(a.base - p.base) <= 0.5) return; const d = a.base - p.base, k = shareOf(a.name); dG += d * k.group; dP += d * k.pers; });
-            if (dG || dP || state.total.flowAll || prev.total.flowAll) {
-                basePnl = prev.total.pnl - dG + ((state.total.flowAll || 0) - (prev.total.flowAll || 0));
-                if (basePersonal !== null && basePersonal !== undefined) basePersonal = basePersonal - dP + ((state.total.flowAllPers || 0) - (prev.total.flowAllPers || 0));
-            }
             prev.accounts.forEach(a => { baseAcc[a.name] = a.pnl; });
-            state.accounts.forEach(a => { if (baseAcc[a.name] === undefined) { const q = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (q) baseAcc[a.name] = q.pnl; } });   // 改過名字的帳號用代號對上一盤
-            // 帳號起始資產中途變了（出入金／重設）：試算表獲利是對新起始資產重算的，上一盤的獲利要跟著換算成同一個基準才能相減
-            state.accounts.forEach(a => { const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name)); if (p && p.pnl !== null && a.base && p.base && Math.abs(a.base - p.base) > 0.5) baseAcc[a.name] = p.pnl - (a.base - p.base) + ((a.flowAll || 0) - (p.flowAll || 0)); });
+            state.accounts.forEach(a => {
+                const p = prev.accounts.find(x => accKey(x.name) === accKey(a.name));   // 改過名字的帳號用代號對上一盤
+                if (!p || p.pnl === null) return;
+                const dBase = a.base && p.base && Math.abs(a.base - p.base) > 0.5 ? a.base - p.base : 0;
+                const shift = dBase + ((a.flow || 0) - (p.flow || 0)) - ((a.flowAll || 0) - (p.flowAll || 0));
+                baseAcc[a.name] = p.pnl - shift;
+                const k = kOf(state, a.name);
+                basePnl -= shift * k.group;
+                if (basePersonal !== null && basePersonal !== undefined) basePersonal -= shift * k.pers;
+            });
         } else if (state.open && state.open.total !== null) {   // 前面幾盤沒存到（例：剛開始記錄）→ 以本盤開盤第一筆為基準
             basePnl = state.open.total; baseAcc = state.open.accounts; row.approx = true;
         }
@@ -502,13 +502,20 @@ const fetchSessionOpen = async (week, slot) => {
 const ADJUST_URL = 'data/adjust.json';
 const fetchAdjust = async () => {
     const j = await fetch(`${ADJUST_URL}?t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null);
-    const items = j ? [...(j.flows || []).map(f => ({ ...f, kind: 'flow' })), ...(j.moves || []).map(m => ({ ...m, kind: 'move' }))] : [];
-    if (!items.length) return [];
+    const saved = j ? [...(j.flows || []).map(f => ({ ...f, kind: 'flow' })), ...(j.moves || []).map(m => ({ ...m, kind: 'move' }))] : [];
+    if (!saved.length) return [];
+    // 檔案裡已經有起始資產（或 move 的金額）的直接用，不必查兩分鐘紀錄（舊資料會被清掉）
+    const ready = saved.filter(it => it.kind === 'flow' ? it.base && it.baseSum : it.pnl !== undefined).map(it => {
+        const pnl = it.kind === 'flow' ? it.amount : it.pnl;
+        return { kind: it.kind, name: it.name, t: wallMs(it.at), base: it.base, baseSum: it.baseSum, session: it.session, pnl, personal: pnl * shareOf(it.name).pers };
+    });
+    const items = saved.filter(it => !(it.kind === 'flow' ? it.base && it.baseSum : it.pnl !== undefined));
+    if (!items.length) return ready;
     const cond = items.map(it => `(A >= '${stampOf(wallMs(it.at) - 6 * 60e3)}' and A <= '${stampOf(wallMs(it.at))}')`).join(' or ');
     const url = `https://docs.google.com/spreadsheets/d/${IR_SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent('兩分鐘紀錄')}&tq=${encodeURIComponent(`select * where ${cond}`)}`;
     const text = await fetch(`${url}&t=${Date.now()}`).then(r => r.ok ? r.text() : '').catch(() => '');
     const snaps = text ? parseLog(parseCSV(text)) : [];   // 新的在前
-    return items.map(it => {
+    return ready.concat(items.map(it => {
         const t = wallMs(it.at), k = snaps.findIndex(x => x.t === t), now = snaps[k], prev = snaps[k + 1];
         const a1 = now && now.accounts.find(a => a.name === it.name), a0 = prev && prev.accounts.find(a => a.name === it.name);
         // 出入金的個人獲利直接用持分算；用前後兩筆的比例推估會混到別的帳號的變動（例：媽媽帳號 12/23 出金 103,941 差了 14,000）
@@ -519,7 +526,7 @@ const fetchAdjust = async () => {
         const pers = dGroup ? dPers * dP / dGroup : 0;   // 這一筆個人獲利的變動裡，這個帳號佔的部分
         const pnl = dP;
         return { kind: it.kind, name: it.name, t, base: a1.base, baseSum: baseSumOf(now.accounts), session: it.session, pnl, personal: dP ? pers * pnl / dP : 0 };
-    }).filter(Boolean);
+    }).filter(Boolean));
 };
 // 出入金：這個帳號、這個起始資產（和全部帳號起始資產合計）、這個時間以後的要扣掉多少
 const baseSumOf = accounts => accounts.reduce((s, a) => s + (a.base || 0), 0);
@@ -539,7 +546,7 @@ const applyAdjust = (s, adj) => {
         let pnl = a.pnl - f.pnl;
         dTotal -= f.pnl; dPers -= f.personal; fAll += fa.pnl; fAllP += fa.personal;
         adj.forEach(x => { if (x.kind === 'move' && x.name === cleanName(a.name) && s.id === x.session) { pnl += x.pnl; dTotal += x.pnl; dPers += x.personal; } });
-        return pnl === a.pnl && !fa.pnl ? a : { ...a, pnl, flowAll: fa.pnl };
+        return pnl === a.pnl && !fa.pnl ? a : { ...a, pnl, flow: f.pnl, flowAll: fa.pnl };
     });
     if (!dTotal && !dPers && !fAll && !fAllP) return s;
     return { ...s, accounts, total: { ...s.total, pnl: s.total.pnl === null ? null : s.total.pnl + dTotal,

@@ -687,6 +687,15 @@
                 setEraseMsg('');
             };
 
+            // 歐大指定的出入金、改算到上一盤的差額（data/adjust.json）：跟總表同一套，出金不算虧損
+            const [adj, setAdj] = useState([]);
+            useEffect(() => {
+                const load = () => fetchAdjust().then(setAdj, () => {});
+                load();
+                const timer = setInterval(load, 600000);
+                return () => clearInterval(timer);
+            }, []);
+
             const currentWeek = snaps[0] ? snaps[0].week : slotAt(tpeNow()).week;
             const week = viewWeek || currentWeek;
             const isCurrent = week === currentWeek;
@@ -750,17 +759,21 @@
                 const map = new Map();
                 const old = series[`history:${week}`];
                 (old && old.fix ? [old] : [old, series[week]]).forEach(s => {
-                    if (!s || !s.acc || !s.acc[name]) return;
-                    const a = s.acc[name];
+                    const key = s && s.acc && (s.acc[name] ? name : Object.keys(s.acc).find(k => accKey(k) === accKey(name)));   // 改過名字的帳號用代號對
+                    if (!key) return;
+                    const a = s.acc[key];
                     s.t.forEach((ts, k) => {
                         if (a.pnl[k] === null) return;
                         const t = wallMs(ts);
-                        map.set(t, { t, slot: slotAt(new Date(t)).slot, pnl: a.pnl[k], rate: a.rate[k], base: a.base[k], asset: a.asset[k], pts: a.pts[k], tv: a.tv[k], ratio: a.ratio[k], delta: a.delta[k], margin: a.margin[k] });
+                        const flow = flowsFor(adj, name, a.base[k], t, Object.values(s.acc).reduce((n, x) => n + (x.base[k] || 0), 0)).pnl;
+                        map.set(t, { t, slot: slotAt(new Date(t)).slot, pnl: a.pnl[k] - flow, flow, rate: a.rate[k], base: a.base[k], asset: a.asset[k], pts: a.pts[k], tv: a.tv[k], ratio: a.ratio[k], delta: a.delta[k], margin: a.margin[k] });
                     });
                 });
                 snaps.filter(x => x.week === week).forEach(x => {
-                    const a = x.accounts.find(y => y.name === name);
-                    if (a && a.pnl !== null) map.set(x.t, { ...a, t: x.t, slot: x.slot });
+                    const a = x.accounts.find(y => accKey(y.name) === accKey(name));
+                    if (!a || a.pnl === null) return;
+                    const flow = flowsFor(adj, name, a.base, x.t, baseSumOf(x.accounts)).pnl;
+                    map.set(x.t, { ...a, pnl: a.pnl - flow, flow, t: x.t, slot: x.slot });
                 });
                 const pts = [...map.values()].sort((p, q) => p.t - q.t);
                 // 週三夜盤起始資產重設前的點還是上週的累積，不畫
@@ -770,8 +783,8 @@
             const demoWeek = demo[week] || null;
             const demoSeries = demoWeek && demoWeek.series ? despike(demoWeek.series, ['fut', 'ba', 'bb']) : [];
 
-            const views = sessions.map(s => accountView(s, name)).filter(Boolean);
-            const latestSnap = isCurrent && snaps[0] ? accountView({ ...snaps[0], open: liveOpen && liveOpen.open && liveOpen.week === snaps[0].week && liveOpen.slot === snaps[0].slot ? liveOpen.open : undefined }, name) : null;
+            const views = sessions.map(s => accountView(applyAdjust(s, adj), name)).filter(Boolean);
+            const latestSnap = isCurrent && snaps[0] ? accountView({ ...applyAdjust(snaps[0], adj), open: liveOpen && liveOpen.open && liveOpen.week === snaps[0].week && liveOpen.slot === snaps[0].slot ? liveOpen.open : undefined }, name) : null;
             const rows = buildWeek(week, views, latestSnap ? { ...latestSnap, live: true } : null, (demoWeek && demoWeek.market) || {}, isCurrent ? vix : null);
             const sum = summarize(rows);
             // 官方為主、推算為輔：週累積用官方；每盤獲利兩邊一樣不動；官方起算前的盤累積顯示「—」
@@ -802,7 +815,15 @@
             const wholeWeek = cur === 'week';
             const row = wholeWeek ? null : rows[cur];
             const range = wholeWeek ? [wallMs(slotOpen(week, 0)), wallMs(slotEnd(week, 9))] : [wallMs(slotOpen(week, cur)), wallMs(slotEnd(week, cur))];
-            const last = acc[acc.length - 1] || null;
+            // 本週獲利、起始：試算表還沒重設時扣掉上週累積，再加減出入金，跟總表同一個算法
+            const last = (() => {
+                const p = acc[acc.length - 1];
+                if (!p) return null;
+                const lr = sum.lastRow, carry = lr && lr.weekPnl !== undefined ? lr.state.total.pnl - lr.weekPnl : 0;
+                if (off || (!carry && !p.flow)) return p;
+                const pnl = p.pnl - carry, base = p.base + carry + (p.flow || 0);
+                return { ...p, pnl, base, rate: base ? pnl / base * 100 : null };
+            })();
             const m = row ? row.market : {};
             const chgSub = r => r && r.many ? html`<span className=${r.chg >= 0 ? 'text-red-500' : 'text-emerald-500'}>${r.chg > 0 ? '+' : ''}${Math.round(r.chg).toLocaleString()} (${sgnPct(r.pct)})</span>` : null;
             const pick = i => { setSel(i); if (mobilePage !== 1) setMobilePage(1); };   // 在第 2 頁點某一盤 → 回圖表
