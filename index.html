@@ -1249,8 +1249,9 @@
                 const prev = prevWeekLast.accounts.find(a => keyOfName(a.name) === keyOfName(name));
                 if (!prev || prev.pnl === null || Math.abs(base - prev.base) > 0.5) return null;
                 // 試算表的獲利已經從頭算（跟上週收盤差超過起始資產 1%，例：示範帳號資產被重設回 100 萬）：不是還沒重設，直接用試算表的數字
-                if (Math.abs(pnl - prev.pnl) > base * 0.01) return null;
-                return { pnl: pnl - prev.pnl, base: prev.base + prev.pnl };
+                // 先把出入金還原再比，大筆出金才不會被誤認成重設（例：媽媽帳號 12/23 出金 103,941）
+                if (Math.abs(pnl - flowsFor(adj, name, base, tpeNow().getTime(), sheetBaseSum).pnl - prev.pnl) > base * 0.01) return null;
+                return { pnl: pnl - prev.pnl, base: prev.base + prev.pnl, prevPnl: prev.pnl };
             };
             // 出入金：獲利扣掉、初始金額加上（試算表起始資產改過就不再扣）
             const shownOf = row => {
@@ -1286,7 +1287,8 @@
                 const col = name => headers.findIndex(h => h.includes(name));
                 const out = { row, personal: at(ref ? ref.findIndex(c => c.trim() === '個人獲利') : -1), group: at(pnlIdx), rate: at(rateIdx),
                               base: at(col('初始金額')), baseIdx: col('初始金額'), pts: at(col('總點數')), sess: sessText(sessOf(row)), sessRaw: sessOf(row) };
-                const t = weekCarried && prevWeekLast && prevWeekLast.total && prevWeekLast.total.pnl !== null ? prevWeekLast.total : null;
+                // 只扣「還接著上週算」的帳號（跟每一列同一個判斷）；已經從頭算的帳號（例：示範帳號重設）不扣，總績效才會等於各列加總
+                const t = weekCarried ? accountRows.reduce((s, r) => { const c = carriedOf(r), k = shareOf(String(r[0]).trim()); return c ? { pnl: s.pnl + c.prevPnl * k.group, personal: s.personal + c.prevPnl * k.pers } : s; }, { pnl: 0, personal: 0 }) : null;
                 const f = accountRowsFlows(tpeNow().getTime());
                 if ((t || f.pnl) && toNum(out.group) !== null && toNum(out.base) !== null) {
                     const group = toNum(out.group) - (t ? t.pnl : 0) - f.pnl, base = toNum(out.base) + (t ? t.pnl : 0) + f.pnl;

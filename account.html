@@ -778,7 +778,7 @@
             const off = official && !isCurrent ? official[week] || null : null;
             const offRows = !off ? rows : rows.map(r => {
                 if (!r.state || r.pending) return r;
-                if (sum.lastRow && r.i === sum.lastRow.i) return { ...r, cum: off.rate, state: { ...r.state, total: { ...r.state.total, pnl: off.pnl } } };
+                if (sum.lastRow && r.i === sum.lastRow.i) return { ...r, cum: off.rate, weekPnl: off.pnl, state: { ...r.state, total: { ...r.state.total, pnl: off.pnl } } };
                 return { ...r, cum: sum.lastRow && r.i >= off.from ? (off.pnl - (sum.lastRow.state.total.pnl - r.state.total.pnl)) / off.base * 100 : null }; // 從週末往回推，週中有出入金也不受影響
             });
             const ptsDef = SERIES_DEFS.find(s => s.key === 'pts');

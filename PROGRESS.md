@@ -2,10 +2,10 @@
 
 ## 最後更新
 - 版本：沒有版號（網站）
-- 完成了什麼：12/23 Rick 出金 13,475 登記到 data/adjust.json（15:50:28 那筆，資產 6,013,475 → 6,000,000），初始金額顯示 6,000,000
+- 完成了什麼：12/23 總績效算錯已更版（重設過的帳號不再多扣上週獲利、天下一統正確排除在合計外、本週合計不再含上週、出金的個人獲利改用固定持分）；登記 Rick 出金 13,475、媽媽帳號出金 103,941（data/adjust.json）
 - 目前狀態：上線中，GitHub Actions 自動存每盤績效
-- 下一步：沒有待辦
-- 電腦：林口新電腦（DESKTOP-RGBLBKA）　時間：2026-12-23 23:47
+- 下一步：個別帳號頁（account.html）還沒套用出入金設定，出金會顯示成虧損
+- 電腦：林口新電腦（DESKTOP-RGBLBKA）　時間：2026-12-23 23:59
 
 ## 這是什麼
 https://joption-tw.github.io/Investment-Report/ ：總表 `index.html`、單一帳號頁 `account.html?id=<代號>`（共用 `common.js`）。推 main 就上線；GitHub Actions 會自己存檔 commit，改之前先 `git pull`。

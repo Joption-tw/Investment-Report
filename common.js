@@ -351,7 +351,7 @@ const settleClose = (s, next) => {
 // 歐大個人獲利 = 各帳號獲利 × 持分（用兩分鐘紀錄 95 筆資料回推，誤差 < 1 元）；合計不含天下一統。起始資金被重設時用來換算
 const PERSONAL_SHARE = { '示範帳號': 1, '歐大_凱基': 1, '大帳號': 1, 'gary-lan': 0.1, '聯發哥': 0.28, '獨孤求敗_元富': 1, '富爸爸': 1, 'Rick': 0.15, '媽媽帳號': 1 };
 const accKey = n => (accountOf(n) || {}).id || cleanName(n);   // 帳號改過名字時用代號對上
-const shareOf = name => { const n = (accountOf(name) || {}).name || cleanName(name); if (/統一/.test(n)) return { group: 0, pers: 0 }; return { group: 1, pers: PERSONAL_SHARE[n] !== undefined ? PERSONAL_SHARE[n] : 0 }; };
+const shareOf = name => { const n = (accountOf(name) || {}).name || cleanName(name); if (/統一|一統/.test(n)) return { group: 0, pers: 0 }; return { group: 1, pers: PERSONAL_SHARE[n] !== undefined ? PERSONAL_SHARE[n] : 0 }; };
 
 // ===== 一週 10 盤：每盤的勝敗、獲利、累積 =====
 // 每盤獲利 = 本盤收盤的本週累積獲利 − 上一盤收盤的本週累積獲利（週三夜盤是一週第一盤，起始資產重設後從 0 起算）
@@ -364,7 +364,7 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
     const liveState = live && live.week === week ? live : null;
     const prevWeekLast = settleClose(sessions.filter(s => s.week < week).slice(-1)[0] || null, raw[0]);
     const now = nowStr();
-    let prev = null, carried = false;
+    let prev = null, carried = false, carryPnl = 0, carryPers = 0;
     return SLOT_DEFS.map((def, i) => {
         const date = slotDate(week, i);
         const state = recorded[i] || (liveState && liveState.slot === i ? liveState : null);
@@ -388,8 +388,11 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
                 state.accounts.forEach(a => {
                     const p = prevWeekLast.accounts.find(x => keyOf(x.name) === keyOf(a.name));
                     if (p && p.pnl !== null && a.pnl !== null && Math.abs((a.base || 0) - (p.base || 0)) <= 0.5 && Math.abs(a.pnl - p.pnl) <= (a.base || 0) * 0.01) baseAcc[a.name] = p.pnl;
+                    // 已經從頭算的帳號，合計和個人獲利也不能再扣它上週的獲利（例：12/23 示範帳號重設，總績效多扣 30,987）
+                    else if (p && p.pnl !== null && a.pnl !== null) { const k = shareOf(a.name); basePnl -= p.pnl * k.group; if (basePersonal !== null && basePersonal !== undefined) basePersonal -= p.pnl * k.pers; }
                 });
             } else { basePnl = 0; basePersonal = 0; }
+            carryPnl = basePnl; carryPers = basePersonal || 0;
         } else if (carried && prev && resetBase(state) !== resetBase(prev)) {   // 上一盤之後才重設：本週累積改成對新起始資產重算（例：12/18 歐大把起始資金改成週三 15:00 的資產）
             // 試算表獲利是從週三開盤起算，所以上一盤的獲利要換算成同一個基準再相減（= 兩盤資產的差），不能直接從 0 起算
             // 合計與個人獲利都是各帳號獲利加總（天下一統不算在合計；個人獲利只算歐大自己的持分，比例見 PERSONAL_SHARE），所以按各帳號起始資產差換算
@@ -425,7 +428,11 @@ const buildWeek = (week, sessions, live, liveMarket, liveVix) => {
             state.accounts.forEach(a => { if (a.pnl !== null) row.acc[a.name] = a.pnl - (baseAcc[a.name] || 0); });
         }
         // 還沒重設時，試算表的累積是兩週合計，本週累積只算本週這幾盤
-        row.cum = !state.total.base ? null : carried ? (state.total.pnl - prevWeekLast.total.pnl) / state.total.base * 100 : state.total.pnl / state.total.base * 100;
+        row.cum = !state.total.base ? null : carried ? (state.total.pnl - carryPnl) / state.total.base * 100 : state.total.pnl / state.total.base * 100;
+        // 本週合計（表格最下面）：還沒重設時一樣要扣掉上週的累積
+        const tp = state.total.personal;
+        row.weekPnl = carried ? state.total.pnl - carryPnl : state.total.pnl;
+        row.weekPersonal = tp === null || tp === undefined ? null : carried ? tp - carryPers : tp;
         prev = state;
         return row;
     });
@@ -491,7 +498,7 @@ const fetchSessionOpen = async (week, slot) => {
 //        之後試算表的起始資產有改過（週三重設或手動調，看全部帳號起始資產合計）就已經吸收了，不再扣
 //        （例：示範帳號入金補回 100 萬，週三重設時起始資產還是 100 萬，只看這個帳號會以為沒重設）
 // moves：[{ name, at, session }]：那一筆跟前一筆的差額改算到 session（例：開盤才結算的差額算回上一盤）
-// 對個人獲利的影響不寫在檔案裡，打開頁面時從兩分鐘紀錄那一筆和前一筆的差按比例算
+// 對個人獲利的影響不寫在檔案裡：flows 用持分（PERSONAL_SHARE）算，moves 從兩分鐘紀錄那一筆和前一筆的差按比例算
 const ADJUST_URL = 'data/adjust.json';
 const fetchAdjust = async () => {
     const j = await fetch(`${ADJUST_URL}?t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -504,11 +511,13 @@ const fetchAdjust = async () => {
     return items.map(it => {
         const t = wallMs(it.at), k = snaps.findIndex(x => x.t === t), now = snaps[k], prev = snaps[k + 1];
         const a1 = now && now.accounts.find(a => a.name === it.name), a0 = prev && prev.accounts.find(a => a.name === it.name);
+        // 出入金的個人獲利直接用持分算；用前後兩筆的比例推估會混到別的帳號的變動（例：媽媽帳號 12/23 出金 103,941 差了 14,000）
+        if (it.kind === 'flow' && a1 && a1.pnl !== null) return { kind: it.kind, name: it.name, t, base: a1.base, baseSum: baseSumOf(now.accounts), pnl: it.amount, personal: it.amount * shareOf(it.name).pers };
         if (!a1 || !a0 || a1.pnl === null || a0.pnl === null) return null;
         const dP = a1.pnl - a0.pnl, dGroup = now.total.pnl - prev.total.pnl;
         const dPers = now.total.personal !== null && prev.total.personal !== null ? now.total.personal - prev.total.personal : 0;
         const pers = dGroup ? dPers * dP / dGroup : 0;   // 這一筆個人獲利的變動裡，這個帳號佔的部分
-        const pnl = it.kind === 'flow' ? it.amount : dP;
+        const pnl = dP;
         return { kind: it.kind, name: it.name, t, base: a1.base, baseSum: baseSumOf(now.accounts), session: it.session, pnl, personal: dP ? pers * pnl / dP : 0 };
     }).filter(Boolean);
 };
@@ -660,8 +669,8 @@ const SessionTable = ({ rows, showPersonal, trades, selected, onPick }) => {
                         <tr className="bg-slate-50 font-black">
                             <td className=${TD + " text-slate-800"} colSpan=${trades ? 4 : 2}>本週合計</td>
                             <td className=${TD + " text-center text-slate-600 whitespace-nowrap"}><span className="text-red-600">勝 ${s.win}</span> · <span className="text-emerald-600">敗 ${s.lose}</span></td>
-                            <td className=${TD + " text-right text-sm " + toneOf(s.lastRow.state.total.pnl)}>${sgnInt(s.lastRow.state.total.pnl)}</td>
-                            ${showPersonal && html`<td className=${TD + " text-right " + toneOf(s.lastRow.state.total.personal)}>${s.lastRow.state.total.personal !== null ? sgnInt(s.lastRow.state.total.personal) : '—'}</td>`}
+                            <td className=${TD + " text-right text-sm " + toneOf(s.lastRow.weekPnl)}>${sgnInt(s.lastRow.weekPnl)}</td>
+                            ${showPersonal && html`<td className=${TD + " text-right " + toneOf(s.lastRow.weekPersonal)}>${s.lastRow.weekPersonal !== null ? sgnInt(s.lastRow.weekPersonal) : '—'}</td>`}
                             <td className=${TD}></td>
                             <td className=${TD + " text-right text-sm " + toneOf(s.cum)}>${s.cum !== null ? sgnPct(s.cum) : '—'}</td>
                             <td className=${TD + " text-center text-slate-600"} colSpan=${trades ? 5 : 4}>已開 ${s.opened.length} 盤</td>
