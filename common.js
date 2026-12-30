@@ -154,12 +154,14 @@ const nowStr   = () => tpeNow().toISOString().slice(0, 16).replace('T', ' ');
 // 「績效表」快照（範圍從 C 欄起算）：時間列 → 標題列 → 各帳號 → 歐大總績效(參考)；新的在前
 const parseSnapshots = (rows) => {
     const snaps = [];
+    let top = true;   // 最上面那筆 = 即時
     rows.forEach((r, i) => {
         const cell = (r[0] || '').trim();
         let t = /^\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}$/.test(cell) ? wallMs(cell) : null;
         // 保險：時間格被存成純數字（例「46,373」，格式跑掉）時，改用各帳號「更新時間」最新的一筆當時間（日期用今天；比現在晚太多就算昨天）
         const numericStamp = t === null && /^[\d,]+(\.\d+)?$/.test(cell);
         if ((t === null && !numericStamp) || !rows[i + 1] || (rows[i + 1][0] || '').trim() !== '社群暱稱') return;
+        const isTop = top; top = false;
         const accounts = []; let total = null, latestUpd = null;
         for (const c of rows.slice(i + 2, i + 32)) {
             const name = (c[0] || '').trim();
@@ -173,11 +175,14 @@ const parseSnapshots = (rows) => {
             accounts.push({ name: cleanName(name), pnl: toNum(c[5]), base: toNum(c[11]), ratio: toNum(c[2]), delta: toNum(c[3]), tv: toNum(c[4]),
                             rate: toNum(c[6]), margin: toNum(c[8]), asset: toNum(c[10]), pts: toNum(c[12]) });
         }
-        if (numericStamp) {
-            if (latestUpd === null) return;
+        if (numericStamp && latestUpd === null) return;
+        // 保險：最上面那筆（即時）的時間格停住了（例：12/29 它讀的舊程式關掉，換週後當盤獲利全是「—」），比帳號「更新時間」舊超過 30 分鐘就改用更新時間
+        // 帳號停止上傳太久會寫「斷線 N 分」，不會被當成更新時間；下面的歷史快照不套用
+        if (latestUpd !== null && (numericStamp || isTop)) {
             const nowMs = tpeNow().getTime();
-            t = Date.UTC(+ymd(tpeNow()).slice(0, 4), +ymd(tpeNow()).slice(5, 7) - 1, +ymd(tpeNow()).slice(8, 10)) + latestUpd * 1000;
-            if (t > nowMs + 10 * 60e3) t -= 864e5;
+            let u = wallMs(`${ymd(tpeNow())} 00:00:00`) + latestUpd * 1000;
+            if (u > nowMs + 10 * 60e3) u -= 864e5;
+            if (numericStamp || u - t > 30 * 60e3) t = u;
         }
         if (total && total.pnl !== null && accounts.length) snaps.push({ t, fut: toNum(r[13]), total, accounts, ...slotAt(new Date(t)) });
     });
